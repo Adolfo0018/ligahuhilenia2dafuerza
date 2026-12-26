@@ -1,0 +1,3 @@
+// Reglas con que arranca el emulador: todo cerrado. Cada prueba publica después las del proyecto (../firestore.rules).
+rules_version = '2';
+service cloud.firestore { match /databases/{db}/documents { match /{todo=**} { allow read, write: if false; } } }

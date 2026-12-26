@@ -28,7 +28,9 @@ La tabla, la liguilla y las estadísticas ya se calculan a partir de los partido
 
 ### Delegados
 
-Cada delegado entra a `/admin`, elige **Soy delegado: crear cuenta** y llena su nombre, correo, contraseña y equipo. El administrador ve la cuenta en **Pendientes** y le da acceso. Desde su panel, el delegado captura los goles, asistencias y tarjetas de su equipo en cada partido jugado y pide altas y bajas de jugadores. El administrador revisa y publica.
+Cada delegado entra a `/admin`, elige **Soy delegado: crear cuenta** y llena su nombre, correo, contraseña y equipo. El administrador ve la cuenta en **Pendientes** y le da acceso. Su panel tiene dos secciones. En **Partidos** ve el de hoy, los pendientes, los próximos y los publicados: puede llevar el marcador en vivo (toca al jugador que anotó) o capturar directamente cuando el partido terminó, revisa los goles y tarjetas de su equipo antes de enviarlos y puede corregirlos hasta que se publique el resultado. En **Plantel** busca jugadores y pide altas y bajas. El administrador revisa y publica; solo el administrador reabre un marcador terminado.
+
+Las capturas a medias se guardan solo en la memoria de la página: se conservan al cambiar de sección y se pierden al recargar o salir (el panel avisa antes). Las pruebas del panel están en `pruebas/`.
 
 ### Publicidad por jornada y por liguilla
 

@@ -532,10 +532,6 @@ img.acceso-logo {
   gap: 6px;
 }
 
-.plantel-delegado {
-  padding: 4px 14px;
-}
-
 .resumen {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

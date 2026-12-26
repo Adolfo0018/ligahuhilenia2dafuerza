@@ -17,5 +17,8 @@ export const firebaseConfigurado = configuracion.projectId !== ''
 
 export const app = firebaseConfigurado ? initializeApp(configuracion) : null
 
+/** La API de Firestore, para lo que el SDK web no ofrece (ver creacion.ts). */
+export const SERVIDOR_FIRESTORE = 'https://firestore.googleapis.com'
+
 // Firestore no acepta campos `undefined` (por ejemplo, un gol sin asistencia); así simplemente se omiten.
 export const db = app ? initializeFirestore(app, { ignoreUndefinedProperties: true }) : null
