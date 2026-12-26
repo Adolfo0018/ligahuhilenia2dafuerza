@@ -9,6 +9,9 @@ export const ROLES_CUERPO_TECNICO: Record<RolCuerpoTecnico, string> = {
 /** Lugares del cuerpo técnico en el listín de la liga. */
 export const LUGARES_CUERPO_TECNICO: RolCuerpoTecnico[] = ['tecnico', 'auxiliar', 'auxiliar', 'medico']
 
+/** Marca de edad en el panel; un jugador sin el dato no muestra nada. */
+export const textoEdad = (menor?: boolean) => (menor === undefined ? '' : menor ? 'Menor de edad' : 'Mayor de edad')
+
 export const POSICIONES: Record<Posicion, string> = {
   portero: 'Portero',
   defensa: 'Defensa',
@@ -75,4 +78,11 @@ const NOMBRE_RONDA: Record<string, string> = { cuartos: 'Cuartos', semifinal: 'S
 export function etiquetaPartido(p: Pick<Partido, 'jornada' | 'ronda' | 'vuelta'>): string {
   if (p.jornada) return `J${p.jornada}`
   return [p.ronda ? NOMBRE_RONDA[p.ronda] : 'Liguilla', p.vuelta].filter(Boolean).join(' · ')
+}
+
+/** Texto igual para el mismo contenido, sin importar el orden de los campos ni los `undefined`. */
+export function huella(valor: unknown): string {
+  return JSON.stringify(valor, (_, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  )
 }

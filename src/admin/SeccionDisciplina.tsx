@@ -1,24 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { Escudo } from '../components/Escudo'
 import { useTorneo } from '../lib/contexto'
-import { rojasSinSuspension } from '../lib/estadisticas'
+import { faltanDe, rojasSinSuspension } from '../lib/estadisticas'
 import { fechaCorta, fechaSinHora, porNumero, etiquetaJugador, etiquetaPartido } from '../lib/formato'
 import { estaPublicado, juegaEn, porFecha } from '../lib/partidos'
 import { modificarTorneo } from '../lib/repositorio'
-import type { Partido, Suspension, Torneo } from '../types'
+import type { Partido, Suspension } from '../types'
 import { useGuardado } from './useGuardado'
 
 /** Una suspensión se identifica por el partido donde se originó y el jugador. */
 const clave = (s: Pick<Suspension, 'partidoId' | 'jugadorId'>) => `${s.partidoId}_${s.jugadorId}`
-
-/** Partidos que le faltan por cumplir; cuentan los partidos publicados de su equipo posteriores al de origen (RN-010). */
-function faltanDe(t: Torneo, s: Suspension): number {
-  const origen = t.partidos.find((p) => p.id === s.partidoId)
-  const jugador = t.jugadores.find((j) => j.id === s.jugadorId)
-  if (!origen || !jugador) return 0
-  const cumplidos = t.partidos.filter((p) => estaPublicado(p) && p.fecha > origen.fecha && juegaEn(p, jugador.equipoId)).length
-  return Math.max(0, s.partidos - cumplidos)
-}
 
 export function SeccionDisciplina() {
   const { torneo } = useTorneo()
@@ -213,7 +204,8 @@ function Suspensiones() {
         </details>
       )}
       <p className="nota">
-        Cada suspensión se cumple con los partidos publicados de su equipo después del partido en que se originó. Si un delegado captura a un
+        Cada suspensión se cumple con los partidos publicados de su equipo después del partido en que se originó. Si ese partido no tiene fecha,
+        no se descuenta ninguno hasta que se la pongas. Si un delegado captura a un
         jugador suspendido, la app solo avisa.
       </p>
     </section>

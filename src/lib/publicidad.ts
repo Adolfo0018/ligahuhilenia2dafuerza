@@ -1,16 +1,16 @@
-import { deleteField, doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { deleteField, doc, onSnapshot, serverTimestamp } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { ErrorValidacion } from '../admin/useGuardado'
 import type { Anuncio, Cobro, Ronda, Torneo } from '../types'
 import { db } from './firebase'
 import { RONDAS } from './liguilla'
-import { aTorneo } from './repositorio'
+import { modificarTorneo } from './repositorio'
 
 /**
  * Publicidad por jornada de fase regular y por ronda de liguilla. Cada una es un "espacio" con su patrocinador
  * oficial y sus anuncios regulares.
- * - Lo público (negocio, logo, mensaje, enlace, vigencia, estado) va en `torneos/{id}.anuncios`, que el sitio ya lee:
- *   cero lecturas extra por visita.
+ * - Los anuncios publicados van en `torneos/{id}.anuncios`, que el sitio ya lee: cero lecturas extra por visita. Los
+ *   borradores y retirados van aparte, donde el público no los lee (ver privados.ts).
  * - El importe y el estado de pago van en `cobros/{torneoId}`, que solo el administrador puede leer y escribir.
  * - Los logos son archivos estáticos en src/assets/publicidad (agregar uno requiere desplegar).
  */
@@ -123,13 +123,12 @@ function base() {
  * si otro administrador asignó el patrocinador oficial del mismo espacio, Firestore la repite y la validación lo rechaza.
  */
 async function transaccion(torneoId: string, cambio: (anuncios: Anuncio[]) => Anuncio[], cobros?: Record<string, Cobro | null>) {
-  await runTransaction(base(), async (tx) => {
-    const ref = doc(base(), 'torneos', torneoId)
-    const actual = await tx.get(ref)
-    if (!actual.exists()) throw new Error('El torneo ya no existe')
-    const anuncios = cambio(aTorneo(torneoId, actual.data()).anuncios ?? [])
+  const cambiar = (t: Torneo) => {
+    const anuncios = cambio(t.anuncios ?? [])
     validarOficiales(anuncios)
-    tx.update(ref, { anuncios, actualizadoEn: serverTimestamp() })
+    return { anuncios }
+  }
+  await modificarTorneo(torneoId, cambiar, (tx) => {
     if (cobros && Object.keys(cobros).length) {
       tx.set(
         doc(base(), 'cobros', torneoId),

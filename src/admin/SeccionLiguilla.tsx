@@ -1,14 +1,14 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Escudo } from '../components/Escudo'
 import { useTorneo } from '../lib/contexto'
 import { useCapturas } from '../lib/delegados'
-import { armarLlaves, CLASIFICADOS, partidosDeRonda, RONDAS, siguientePaso, type Llave, type Sembrado } from '../lib/liguilla'
+import { armarLlaves, CLASIFICADOS, generarRonda, paseSinConfirmar, registrarSorteo, RONDAS, siguientePaso, textoLugar, type Llave, type Sembrado } from '../lib/liguilla'
 import { estaPublicado } from '../lib/partidos'
 import { modificarTorneo } from '../lib/repositorio'
 import { calcularTabla } from '../lib/tabla'
-import type { Captura, Ronda } from '../types'
+import type { Captura, Equipo as DatosEquipo, Ronda } from '../types'
 import { TarjetaPartidoAdmin } from './SeccionPartidos'
-import { useGuardado } from './useGuardado'
+import { ErrorValidacion, useGuardado } from './useGuardado'
 import { nuevoId } from './utilidades'
 
 const nombreRonda = (r: Ronda) => RONDAS.find((x) => x.id === r)!.nombre
@@ -17,7 +17,7 @@ const nombreRonda = (r: Ronda) => RONDAS.find((x) => x.id === r)!.nombre
 export function SeccionLiguilla() {
   const { torneo } = useTorneo()
   const tabla = useMemo(() => calcularTabla(torneo), [torneo])
-  const llaves = useMemo(() => armarLlaves(torneo, tabla), [torneo, tabla])
+  const llaves = useMemo(() => armarLlaves(torneo), [torneo])
   const paso = siguientePaso(torneo, tabla, llaves)
   const capturas = useCapturas(torneo.id) ?? []
   const { guardar, guardando, aviso } = useGuardado()
@@ -37,11 +37,24 @@ export function SeccionLiguilla() {
       return
     guardar(
       () =>
-        modificarTorneo(torneo.id, (t) => ({
-          partidos: [...t.partidos, ...partidosDeRonda(paso.ronda, paso.cruces, () => nuevoId('pa'))],
-          ...(paso.ronda === 'cuartos' && t.estado === 'regular' && { estado: 'liguilla' as const }),
-        })),
+        modificarTorneo(torneo.id, (t) => {
+          const cambio = generarRonda(t, paso, () => nuevoId('pa'))
+          if (!cambio) throw new ErrorValidacion('La liguilla cambió: esa ronda ya se generó o los cruces ya no son los mismos. Revisa lo que aparece ahora.')
+          return cambio
+        }),
       `${nombreRonda(paso.ronda)} generados`,
+    )
+  }
+
+  function rehacerSorteo() {
+    if (!window.confirm('¿Quitar el orden registrado del sorteo? Tendrás que registrarlo otra vez antes de generar los cuartos.')) return
+    guardar(
+      () =>
+        modificarTorneo(torneo.id, (t) => {
+          if (t.partidos.some((p) => p.fase === 'liguilla')) throw new ErrorValidacion('Los cuartos ya se generaron; el sorteo ya no se puede cambiar.')
+          return { equipos: t.equipos.map(({ sorteo: _sorteo, ...e }) => e) }
+        }),
+      'Sorteo quitado',
     )
   }
 
@@ -81,6 +94,7 @@ export function SeccionLiguilla() {
       <section className="bloque">
         {aviso}
         {paso.tipo === 'imposible' && <p className="vacio">{paso.motivo}</p>}
+        {paso.tipo === 'sortear' && paso.grupos.map((g) => <FormSorteo key={g.equipos.map((e) => e.id).join()} {...g} />)}
         {paso.tipo === 'generar' && (
           <div className="tarjeta formulario">
             <h3 className="formulario-titulo">
@@ -109,6 +123,11 @@ export function SeccionLiguilla() {
               <button type="button" className="boton" onClick={generar} disabled={guardando}>
                 Generar {nombreRonda(paso.ronda).toLowerCase()}
               </button>
+              {paso.ronda === 'cuartos' && torneo.equipos.some((e) => e.sorteo) && (
+                <button type="button" className="boton boton-secundario" onClick={rehacerSorteo} disabled={guardando}>
+                  Corregir el sorteo
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -144,12 +163,63 @@ export function SeccionLiguilla() {
   )
 }
 
+/** Equipos empatados tras agotar los criterios de la tabla: el administrador registra el orden del sorteo de la liga (RN-002). */
+function FormSorteo({ desde, equipos }: { desde: number; equipos: DatosEquipo[] }) {
+  const { torneo } = useTorneo()
+  const [orden, setOrden] = useState<string[]>(() => equipos.map(() => ''))
+  const { guardar, fallar, guardando, aviso } = useGuardado()
+
+  function registrar() {
+    if (new Set(orden.filter(Boolean)).size !== equipos.length) return fallar('Elige un equipo distinto para cada lugar.')
+    guardar(
+      () =>
+        modificarTorneo(torneo.id, (t) => {
+          const cambio = registrarSorteo(t, orden)
+          if (!cambio) throw new ErrorValidacion('La tabla cambió y esos equipos ya no están empatados así. Revisa lo que aparece ahora.')
+          return cambio
+        }),
+      'Sorteo registrado',
+    )
+  }
+
+  return (
+    <div className="tarjeta formulario">
+      <h3 className="formulario-titulo">Falta el sorteo de la liga</h3>
+      <p className="nota">
+        Estos {equipos.length} equipos siguen empatados después de todos los criterios y su orden cambia la liguilla. Registra el orden que
+        salió en el sorteo de la liga; la app no lo decide.
+      </p>
+      <div className="campos">
+        {orden.map((id, i) => (
+          <label key={i} className="campo">
+            <span>Lugar {desde + i}</span>
+            <select value={id} onChange={(e) => setOrden(orden.map((o, k) => (k === i ? e.target.value : o)))}>
+              <option value="">Elige equipo</option>
+              {equipos.map((eq) => (
+                <option key={eq.id} value={eq.id} disabled={eq.id !== id && orden.includes(eq.id)}>
+                  {eq.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      {aviso}
+      <div className="acciones">
+        <button type="button" className="boton" onClick={registrar} disabled={guardando}>
+          Registrar el sorteo
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function Equipo({ s }: { s: Sembrado }) {
   return (
     <span className="equipo-sembrado">
       <Escudo equipo={s.equipo} chico />
       <strong>{s.equipo.nombre}</strong>
-      <span className="nota">({s.lugar}.º)</span>
+      <span className="nota">({textoLugar(s)})</span>
     </span>
   )
 }
@@ -157,22 +227,26 @@ function Equipo({ s }: { s: Sembrado }) {
 function LlaveAdmin({ llave, capturas }: { llave: Llave; capturas: Captura[] }) {
   let estado = 'Por jugarse'
   if (llave.global) estado = `Global ${llave.global.alto}-${llave.global.bajo}`
-  if (llave.ganador) {
+  if (llave.revision) {
+    estado = `Pase pendiente de revisión: ${llave.revision}`
+  } else if (llave.ganador) {
     const como = llave.desempate === 'posicion' ? ' por mejor posición' : llave.desempate === 'penales' ? ` en penales ${llave.penales!.alto}-${llave.penales!.bajo}` : ''
     estado += ` · avanza ${llave.ganador.equipo.nombre}${como}`
-  } else if (llave.global && llave.ronda === 'final') {
+  } else if (paseSinConfirmar(llave)) {
+    estado += ' · pase pendiente: no se puede comprobar quién quedó mejor en la tabla'
+  } else if (llave.global) {
     estado += ' · falta capturar los penales en la vuelta'
   }
   return (
     <div className="llave-admin">
       <p className="llave-admin-titulo">
         <strong>
-          Llave {llave.numero}: {llave.alto.equipo.nombre} ({llave.alto.lugar}.º) vs {llave.bajo.equipo.nombre} ({llave.bajo.lugar}.º)
+          Llave {llave.numero}: {(llave.registros?.equipos ?? [llave.alto, llave.bajo]).map((s) => `${s.equipo.nombre} (${textoLugar(s)})`).join(' vs ')}
         </strong>
         <span className="nota">{estado}</span>
       </p>
       <div className="lista-admin">
-        {[llave.ida, llave.vuelta].map(
+        {(llave.registros?.partidos ?? [llave.ida, llave.vuelta]).map(
           (p) => p && <TarjetaPartidoAdmin key={p.id} partido={p} capturas={capturas.filter((c) => c.partidoId === p.id)} />,
         )}
       </div>

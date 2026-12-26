@@ -330,11 +330,7 @@ function PlantelDelegado({ equipo, uid }: { equipo: Equipo; uid: string }) {
                     <span className="numero">{j.numero ?? '–'}</span>
                     <span className="fila-jugador-nombre">
                       {j.nombre}
-                      {(j.posicion || j.menor) && (
-                        <span className="fila-jugador-posicion">
-                          {[j.posicion && POSICIONES[j.posicion], j.menor && 'Menor de edad'].filter(Boolean).join(' · ')}
-                        </span>
-                      )}
+                      {j.posicion && <span className="fila-jugador-posicion">{POSICIONES[j.posicion]}</span>}
                     </span>
                     {bajaPedida(j.id) ? (
                       <span className="nota">Baja pedida</span>

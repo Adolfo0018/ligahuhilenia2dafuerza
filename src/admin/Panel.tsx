@@ -18,6 +18,7 @@ import { SeccionPartidos } from './SeccionPartidos'
 import { SeccionPendientes, usePendientes } from './SeccionPendientes'
 import { SeccionPublicidad } from './SeccionPublicidad'
 import { SeccionTorneo } from './SeccionTorneo'
+import { SepararReservados } from './SepararReservados'
 
 type Seccion = 'pendientes' | 'partidos' | 'disciplina' | 'equipos' | 'publicidad' | 'torneo' | 'sitio'
 
@@ -51,7 +52,7 @@ function ContenidoTorneo({ torneo, seccion, onSeccion }: { torneo: Torneo; secci
 }
 
 export function Panel({ usuario }: { usuario: User }) {
-  const carga = useTorneos({ todos: true })
+  const carga = useTorneos({ todos: true, privados: true })
   const [torneoId, setTorneoId] = useState('')
   const [seccion, setSeccion] = useState<Seccion>('partidos')
   const [creando, setCreando] = useState(false)
@@ -92,6 +93,7 @@ export function Panel({ usuario }: { usuario: User }) {
         )}
         {carga.estado === 'listo' && (
           <>
+            <SepararReservados torneos={torneos} />
             <div className="admin-barra">
               {torneo && (
                 <label className="campo admin-selector">

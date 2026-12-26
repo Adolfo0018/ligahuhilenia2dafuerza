@@ -13,6 +13,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
+import { ErrorValidacion } from '../admin/useGuardado'
 import type { Captura, DatosJugador, Evento, Partido, Solicitud, Torneo, Usuario } from '../types'
 import { db } from './firebase'
 
@@ -88,7 +89,7 @@ export function idCaptura(torneoId: string, partidoId: string, equipoId: string)
   return `${torneoId}_${partidoId}_${equipoId}`
 }
 
-const aCaptura = (id: string, d: DocumentData): Captura => ({ ...(d as Omit<Captura, 'id'>), id, enviadoEn: milisegundos(d.enviadoEn) })
+export const aCaptura = (id: string, d: DocumentData): Captura => ({ ...(d as Omit<Captura, 'id'>), id, enviadoEn: milisegundos(d.enviadoEn) })
 
 export function useCapturas(torneoId: string | undefined, equipoId?: string) {
   return useConsulta('capturas', torneoId ? { torneoId, ...(equipoId && { equipoId }) } : null, aCaptura)
@@ -99,23 +100,11 @@ export async function guardarCaptura(datos: { torneoId: string; partidoId: strin
     ...datos,
     cerrada: false,
     enviadoEn: serverTimestamp(),
+  }).catch((e) => {
+    // Las reglas no aceptan capturas de un partido ya publicado, ni siquiera la primera (RN-013).
+    if (e?.code === 'permission-denied') throw new ErrorValidacion('No se aceptó la captura: el resultado de este partido ya se publicó o tu cuenta cambió.')
+    throw e
   })
-}
-
-/** Al publicar el partido, las capturas de los delegados se cierran (RN-013). */
-export async function cerrarCapturas(ids: string[]) {
-  if (!ids.length) return
-  const lote = writeBatch(base())
-  for (const id of ids) lote.update(doc(base(), 'capturas', id), { cerrada: true })
-  await lote.commit()
-}
-
-/** Solo el administrador: al quitar un resultado, los delegados pueden volver a capturar. */
-export async function reabrirCapturas(ids: string[]) {
-  if (!ids.length) return
-  const lote = writeBatch(base())
-  for (const id of ids) lote.update(doc(base(), 'capturas', id), { cerrada: false })
-  await lote.commit()
 }
 
 /**

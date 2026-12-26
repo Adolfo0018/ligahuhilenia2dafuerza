@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { Escudo } from '../components/Escudo'
 import { useTorneo } from '../lib/contexto'
-import { cerrarCapturas, reabrirCapturas } from '../lib/delegados'
 import { suspendidosEn } from '../lib/estadisticas'
-import { borrarEnVivo } from '../lib/envivo'
+import type { EnVivo } from '../lib/envivo'
 import { globalFinal } from '../lib/liguilla'
 import { etiquetaJugador, porNumero } from '../lib/formato'
 import { estaPublicado, marcador } from '../lib/partidos'
-import { modificarTorneo } from '../lib/repositorio'
-import type { Evento, Partido } from '../types'
+import { publicarResultado, quitarResultado, type VistoAlCapturar } from '../lib/repositorio'
+import type { Captura, Evento, Partido } from '../types'
 import { useGuardado } from './useGuardado'
 import { nuevoId } from './utilidades'
 
@@ -55,20 +54,22 @@ interface Props {
   onListo: () => void
   /** Capturas de los delegados ya combinadas; si no hay, se parte del resultado publicado. */
   eventosIniciales?: Evento[]
-  /** Ids de las capturas de los delegados: se cierran al publicar y se reabren al quitar el resultado. */
-  capturas?: string[]
+  /** Capturas de los delegados: se cierran al publicar y se reabren al quitar el resultado. */
+  capturas?: Captura[]
   /** Penales que capturó cada delegado en la vuelta de la final (RF-023). */
   penalesIniciales?: { local?: number; visitante?: number }
   /** Marcador en vivo del partido: se borra al publicar, porque ya cuenta el resultado oficial. */
-  enVivoId?: string
+  vivo?: EnVivo
 }
 
-export function CapturaResultado({ partido, onListo, eventosIniciales, capturas = [], penalesIniciales, enVivoId }: Props) {
+export function CapturaResultado({ partido, onListo, eventosIniciales, capturas = [], penalesIniciales, vivo }: Props) {
   const { torneo, equipo } = useTorneo()
   const iniciales = eventosIniciales ?? partido.eventos
   const [goles, setGoles] = useState(() => iniciales.filter((e): e is Gol => e.tipo === 'gol').map(conClave))
   const [tarjetas, setTarjetas] = useState(() => iniciales.filter((e): e is Tarjeta => e.tipo !== 'gol').map(conClave))
   const { guardar, fallar, guardando, aviso } = useGuardado()
+  // El formulario se llenó con esto; al guardar se comprueba que siga igual.
+  const [visto] = useState<VistoAlCapturar>({ partido, capturas, vivo })
   // Resultado administrativo: gana 2-0 el rival del responsable y no se cuentan goles a nadie (RN-007).
   const [administrativo, setAdministrativo] = useState(partido.administrativo ?? null)
   const publicado = estaPublicado(partido)
@@ -103,24 +104,13 @@ export function CapturaResultado({ partido, onListo, eventosIniciales, capturas 
       ? { estado: 'administrativo', administrativo: { ...administrativo, motivo: administrativo.motivo.trim() }, eventos: conTarjetas }
       : { estado: 'finalizado', administrativo: undefined, eventos: [...goles.map((g) => g.evento), ...conTarjetas] }
     cambio.penales = tanda
-    const ok = await guardar(async () => {
-      await modificarTorneo(torneo.id, (t) => ({
-        partidos: t.partidos.map((p) => (p.id === partido.id ? { ...p, ...cambio } : p)),
-      }))
-      await cerrarCapturas(capturas)
-      if (enVivoId) await borrarEnVivo(enVivoId)
-    }, 'Resultado publicado')
+    const ok = await guardar(() => publicarResultado(torneo.id, visto, cambio), 'Resultado publicado')
     if (ok) onListo()
   }
 
   async function quitar() {
     if (!window.confirm('¿Quitar el resultado? El partido vuelve a programado y sale de la tabla y las estadísticas.')) return
-    const ok = await guardar(async () => {
-      await modificarTorneo(torneo.id, (t) => ({
-        partidos: t.partidos.map((p) => (p.id === partido.id ? { ...p, estado: 'programado', eventos: [], administrativo: undefined, penales: undefined } : p)),
-      }))
-      await reabrirCapturas(capturas)
-    }, 'Resultado quitado')
+    const ok = await guardar(() => quitarResultado(torneo.id, visto), 'Resultado quitado')
     if (ok) onListo()
   }
 

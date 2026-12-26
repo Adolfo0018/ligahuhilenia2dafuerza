@@ -5,15 +5,21 @@ import { TarjetaPartido } from '../components/TarjetaPartido'
 import { useTorneo } from '../lib/contexto'
 import { useEnVivoTorneo } from '../lib/envivo'
 import { RONDAS } from '../lib/liguilla'
-import { jornadaActual, porFecha } from '../lib/partidos'
+import { jornadaActual, porFecha, totalJornadas } from '../lib/partidos'
 import { espacioJornada, publicidadDe } from '../lib/publicidad'
 
 type Vista = 'regular' | 'liguilla'
 
-export function PaginaPartidos() {
+interface Props {
+  /** Jornada que eligió el visitante o que venía en el enlace; null = la que toque (la actual o la del partido en vivo). */
+  jornada: number | null
+  onJornada: (jornada: number | null) => void
+}
+
+export function PaginaPartidos({ jornada, onJornada }: Props) {
   const { torneo } = useTorneo()
   const hayLiguilla = torneo.partidos.some((p) => p.fase === 'liguilla')
-  const [vista, setVista] = useState<Vista>(hayLiguilla && torneo.estado !== 'regular' ? 'liguilla' : 'regular')
+  const [vista, setVista] = useState<Vista>(hayLiguilla && torneo.estado !== 'regular' && !jornada ? 'liguilla' : 'regular')
   return (
     <>
       {hayLiguilla && (
@@ -24,28 +30,32 @@ export function PaginaPartidos() {
             { id: 'liguilla', nombre: 'Liguilla' },
           ]}
           valor={vista}
-          onCambiar={setVista}
+          onCambiar={(v) => {
+            setVista(v)
+            onJornada(null)
+          }}
         />
       )}
-      {vista === 'regular' ? <FaseRegular /> : <Liguilla />}
+      {vista === 'regular' ? <FaseRegular elegida={jornada} onElegir={onJornada} /> : <Liguilla />}
     </>
   )
 }
 
-function FaseRegular() {
+function FaseRegular({ elegida, onElegir }: { elegida: number | null; onElegir: (jornada: number) => void }) {
   const { torneo } = useTorneo()
   const regulares = torneo.partidos.filter((p) => p.fase === 'regular')
-  const total = Math.max(1, ...regulares.map((p) => p.jornada ?? 1))
-  const [jornada, setJornada] = useState(() => jornadaActual(torneo))
+  const total = totalJornadas(torneo)
+  const [inicial, setInicial] = useState(() => jornadaActual(torneo))
+  const jornada = elegida ?? inicial
   const lista = useRef<HTMLDivElement>(null)
-  // Si hay un partido en vivo, se abre su jornada (una sola vez, al llegar el marcador).
+  // Si hay un partido en vivo, se abre su jornada (una sola vez, al llegar el marcador), salvo que ya se haya elegido otra.
   const vivos = useEnVivoTorneo()
   const saltoAlVivo = useRef(false)
   const jornadaVivo = regulares.find((p) => vivos.some((v) => v.partidoId === p.id && v.estado !== 'final'))?.jornada
   useEffect(() => {
     if (jornadaVivo && !saltoAlVivo.current) {
       saltoAlVivo.current = true
-      setJornada(jornadaVivo)
+      setInicial(jornadaVivo)
     }
   }, [jornadaVivo])
 
@@ -65,7 +75,7 @@ function FaseRegular() {
   return (
     <>
       <div className="jornadas">
-        <button type="button" className="flecha" aria-label="Jornada anterior" disabled={jornada <= 1} onClick={() => setJornada(jornada - 1)}>
+        <button type="button" className="flecha" aria-label="Jornada anterior" disabled={jornada <= 1} onClick={() => onElegir(jornada - 1)}>
           ‹
         </button>
         <div className="jornadas-lista" ref={lista} role="group" aria-label="Jornadas">
@@ -76,13 +86,13 @@ function FaseRegular() {
               className="jornada-chip"
               aria-pressed={n === jornada}
               aria-label={`Jornada ${n}`}
-              onClick={() => setJornada(n)}
+              onClick={() => onElegir(n)}
             >
               J{n}
             </button>
           ))}
         </div>
-        <button type="button" className="flecha" aria-label="Jornada siguiente" disabled={jornada >= total} onClick={() => setJornada(jornada + 1)}>
+        <button type="button" className="flecha" aria-label="Jornada siguiente" disabled={jornada >= total} onClick={() => onElegir(jornada + 1)}>
           ›
         </button>
       </div>

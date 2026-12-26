@@ -18,8 +18,9 @@ export function ordenarTorneos(lista: Torneo[]): Torneo[] {
  * Torneos de Firestore en tiempo real o, si Firebase aún no está configurado, los de ejemplo.
  * Normalmente descarga solo el torneo en curso. Los trae todos si se piden (`todos`), si no hay ninguno en curso
  * o si el que se busca (`id`, por ejemplo de un enlace compartido) ya terminó.
+ * `privados` agrega los datos reservados; solo el administrador tiene permiso de leerlos.
  */
-export function useTorneos({ todos = false, id = '' }: { todos?: boolean; id?: string } = {}): CargaTorneos {
+export function useTorneos({ todos = false, id = '', privados = false }: { todos?: boolean; id?: string; privados?: boolean } = {}): CargaTorneos {
   const [faltan, setFaltan] = useState(false)
   const traerTodos = todos || faltan
   const [carga, setCarga] = useState<CargaTorneos>(() =>
@@ -29,13 +30,14 @@ export function useTorneos({ todos = false, id = '' }: { todos?: boolean; id?: s
     if (!firebaseConfigurado) return
     return escucharTorneos(
       traerTodos,
+      privados,
       (torneos) => {
         if (!traerTodos && (!torneos.length || (id && !torneos.some((t) => t.id === id)))) return setFaltan(true)
         setCarga({ estado: 'listo', torneos: ordenarTorneos(torneos) })
       },
       () => setCarga({ estado: 'error' }),
     )
-  }, [traerTodos, id])
+  }, [traerTodos, id, privados])
   return carga
 }
 

@@ -52,6 +52,11 @@ export function porFecha(a: Partido, b: Partido): number {
   return a.fecha.localeCompare(b.fecha)
 }
 
+/** Número de jornadas de la fase regular que se pueden elegir en Partidos. */
+export function totalJornadas(t: Torneo): number {
+  return Math.max(1, ...t.partidos.filter((p) => p.fase === 'regular').map((p) => p.jornada ?? 1))
+}
+
 /** La última jornada con algún resultado publicado; es la que se muestra al abrir Partidos. */
 export function jornadaActual(t: Torneo): number {
   const jugadas = t.partidos.filter((p) => p.fase === 'regular' && estaPublicado(p)).map((p) => p.jornada ?? 1)

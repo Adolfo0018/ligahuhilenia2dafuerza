@@ -3,7 +3,6 @@ import { Escudo } from '../components/Escudo'
 import { useTorneo } from '../lib/contexto'
 import {
   asignarEquipo,
-  borrarSolicitudes,
   quitarAcceso,
   rechazarCuenta,
   rechazarSolicitud,
@@ -14,9 +13,9 @@ import {
   yaSeJugo,
 } from '../lib/delegados'
 import { eventosParaRevision, idEnVivo, marcadorEnVivo, useEnVivoTorneo, type EnVivo } from '../lib/envivo'
-import { fechaCorta, POSICIONES, etiquetaPartido } from '../lib/formato'
+import { fechaCorta, POSICIONES, etiquetaPartido, textoEdad } from '../lib/formato'
 import { estaPublicado } from '../lib/partidos'
-import { modificarTorneo } from '../lib/repositorio'
+import { aprobarSolicitudes, modificarTorneo } from '../lib/repositorio'
 import type { Captura, Partido, Solicitud, Torneo, Usuario } from '../types'
 import { CapturaResultado } from './CapturaResultado'
 import { inscritoEnOtro } from './listin'
@@ -109,8 +108,8 @@ function RevisionPartido({ partido, capturas, vivo }: { partido: Partido; captur
       <CapturaResultado
         partido={partido}
         eventosIniciales={eventosParaRevision(partido, capturas, vivo)}
-        capturas={capturas.map((c) => c.id)}
-        enVivoId={vivo?.id}
+        capturas={capturas}
+        vivo={vivo}
         onListo={() => setRevisando(false)}
       />
     )
@@ -219,7 +218,7 @@ function AlertaPlazo({ partido, capturas }: { partido: Partido; capturas: Captur
 }
 
 /** Aplica al torneo las solicitudes aprobadas; las que ya no son válidas se reportan sin cambiar nada. */
-function aplicarSolicitudes(t: Torneo, solicitudes: Solicitud[]) {
+export function aplicarSolicitudes(t: Torneo, solicitudes: Solicitud[]) {
   let jugadores = [...t.jugadores]
   for (const s of solicitudes) {
     if (s.tipo === 'alta' && s.datos) {
@@ -246,10 +245,10 @@ function SolicitudesJugadores({ solicitudes }: { solicitudes: Solicitud[] }) {
   for (const s of solicitudes) porEquipo.set(s.equipoId, [...(porEquipo.get(s.equipoId) ?? []), s])
 
   async function aprobar(lista: Solicitud[]) {
-    await guardar(async () => {
-      await modificarTorneo(torneo.id, (t) => aplicarSolicitudes(t, lista))
-      await borrarSolicitudes(lista.map((s) => s.id))
-    }, lista.length === 1 ? 'Solicitud aprobada' : `${lista.length} solicitudes aprobadas`)
+    await guardar(
+      () => aprobarSolicitudes(torneo.id, lista, aplicarSolicitudes),
+      lista.length === 1 ? 'Solicitud aprobada' : `${lista.length} solicitudes aprobadas`,
+    )
   }
 
   return (
@@ -279,7 +278,7 @@ function SolicitudesJugadores({ solicitudes }: { solicitudes: Solicitud[] }) {
                     {s.tipo === 'alta' ? s.datos?.nombre : (jugador(s.jugadorId ?? '')?.nombre ?? 'Jugador')}
                     <span className="fila-jugador-posicion">
                       {s.tipo === 'alta'
-                        ? ['Alta', s.datos?.posicion && POSICIONES[s.datos.posicion], s.datos?.menor && 'Menor de edad'].filter(Boolean).join(' · ')
+                        ? ['Alta', s.datos?.posicion && POSICIONES[s.datos.posicion], textoEdad(s.datos?.menor)].filter(Boolean).join(' · ')
                         : 'Baja'}
                     </span>
                   </span>

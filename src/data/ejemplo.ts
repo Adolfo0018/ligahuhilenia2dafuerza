@@ -308,7 +308,7 @@ function agregarLiguilla(torneo: Torneo, sim: Simulacion, inicio: string) {
       torneo.partidos.push(ida, vuelta)
     })
     sabado = sumarDias(sabado, 14)
-    sembrados = armarLlaves(torneo, tabla)
+    sembrados = armarLlaves(torneo)
       .filter((l) => l.ronda === ronda.id)
       .flatMap((l) => (l.ganador ? [l.ganador] : []))
   }

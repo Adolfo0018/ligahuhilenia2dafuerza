@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Escudo } from '../components/Escudo'
 import { useTorneo } from '../lib/contexto'
-import { LUGARES_CUERPO_TECNICO, POSICIONES, porNumero, ROLES_CUERPO_TECNICO } from '../lib/formato'
+import { LUGARES_CUERPO_TECNICO, POSICIONES, porNumero, ROLES_CUERPO_TECNICO, textoEdad } from '../lib/formato'
 import { juegaEn } from '../lib/partidos'
 import { modificarTorneo } from '../lib/repositorio'
 import type { Equipo, Jugador, Posicion } from '../types'
@@ -326,9 +326,9 @@ function FilaJugador({ jugador, onEditar }: { jugador: Jugador; onEditar: () => 
   )
 }
 
-/** Posición y "Menor de edad" debajo del nombre, si los tiene. */
+/** Posición y edad debajo del nombre, si los tiene. */
 function DetalleJugador({ jugador }: { jugador: Pick<Jugador, 'posicion' | 'menor'> }) {
-  const partes = [jugador.posicion && POSICIONES[jugador.posicion], jugador.menor && 'Menor de edad'].filter(Boolean)
+  const partes = [jugador.posicion && POSICIONES[jugador.posicion], textoEdad(jugador.menor)].filter(Boolean)
   if (!partes.length) return null
   return <span className="fila-jugador-posicion">{partes.join(' · ')}</span>
 }
@@ -338,7 +338,8 @@ function FormJugador({ equipo, jugador, onListo }: { equipo: Equipo; jugador?: J
   const [nombre, setNombre] = useState(jugador?.nombre ?? '')
   const [numero, setNumero] = useState(jugador?.numero === undefined ? '' : String(jugador.numero))
   const [posicion, setPosicion] = useState<Posicion | ''>(jugador?.posicion ?? '')
-  const [menor, setMenor] = useState(jugador?.menor ?? false)
+  const edadInicial = jugador?.menor === undefined ? '' : jugador.menor ? 'menor' : 'mayor'
+  const [edad, setEdad] = useState(edadInicial)
   const { guardar, fallar, guardando, aviso } = useGuardado()
 
   async function enviar(e: FormEvent) {
@@ -353,14 +354,15 @@ function FormJugador({ equipo, jugador, onListo }: { equipo: Equipo; jugador?: J
     const otro = inscritoEnOtro(torneo, equipo.id, limpio, jugador?.id)
     if (otro) return fallar(`${limpio} ya está inscrito en ${otro} en este torneo.`)
 
-    const datos = { nombre: limpio, numero: n, posicion: posicion || undefined, menor: menor || undefined }
+    const datos = { nombre: limpio, numero: n, posicion: posicion || undefined }
+    const menor = edad ? edad === 'menor' : undefined
     const ok = await guardar(
       () =>
         modificarTorneo(torneo.id, (t) => ({
           jugadores: jugador
             ? // Se arma de nuevo para poder quitar el número o la posición (Firestore omite los campos vacíos).
-              t.jugadores.map((j) => (j.id === jugador.id ? { id: j.id, equipoId: j.equipoId, ...datos } : j))
-            : [...t.jugadores, { id: nuevoId(equipo.id), equipoId: equipo.id, ...datos }],
+              t.jugadores.map((j) => (j.id === jugador.id ? { id: j.id, equipoId: j.equipoId, ...datos, menor: edad === edadInicial ? j.menor : menor } : j))
+            : [...t.jugadores, { id: nuevoId(equipo.id), equipoId: equipo.id, ...datos, menor }],
         })),
       jugador ? 'Jugador actualizado' : `${limpio} agregado`,
     )
@@ -371,7 +373,7 @@ function FormJugador({ equipo, jugador, onListo }: { equipo: Equipo; jugador?: J
       setNombre('')
       setNumero('')
       setPosicion('')
-      setMenor(false)
+      setEdad('')
     }
   }
 
@@ -396,9 +398,13 @@ function FormJugador({ equipo, jugador, onListo }: { equipo: Equipo; jugador?: J
           ))}
         </select>
       </label>
-      <label className="casilla casilla-menor">
-        <input type="checkbox" checked={menor} onChange={(e) => setMenor(e.target.checked)} />
-        Menor de edad
+      <label className="campo campo-posicion">
+        <span>Edad</span>
+        <select value={edad} onChange={(e) => setEdad(e.target.value)}>
+          <option value="">Sin dato</option>
+          <option value="menor">Menor de edad</option>
+          <option value="mayor">Mayor de edad</option>
+        </select>
       </label>
       <div className="acciones">
         <button type="submit" className="boton boton-chico" disabled={guardando}>

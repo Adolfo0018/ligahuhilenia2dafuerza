@@ -17,7 +17,8 @@ La tabla, la liguilla y las estadísticas ya se calculan a partir de los partido
 
 | Colección | Qué guarda | Quién escribe |
 |---|---|---|
-| `torneos` | Un documento por torneo con sus equipos, jugadores, partidos, resultados y la publicidad de cada jornada y ronda de liguilla (`anuncios`: negocio, logo, mensaje, enlace, vigencia y si está publicada) | Solo el administrador; todos pueden leer |
+| `torneos` | Un documento por torneo con sus equipos, jugadores, partidos, resultados y los anuncios publicados de cada jornada y ronda de liguilla (`anuncios`). Es público completo: nada reservado debe guardarse aquí | Solo el administrador; todos pueden leer |
+| `privados` | Un documento por torneo (con su mismo id) con lo que el público no debe recibir: qué jugadores son menores de edad (`menores`) y los anuncios en borrador o retirados | Solo el administrador lee y escribe |
 | `usuarios` | Un documento por cuenta, con el **UID** de Authentication como id y el campo `rol` (`admin`, `delegado` o `pendiente`) | El delegado crea la suya como `pendiente` al registrarse; el administrador le asigna equipo desde el panel. El rol `admin` solo se da a mano en la consola |
 | `capturas` | Lo que captura cada delegado de su equipo en un partido | El delegado de ese equipo, hasta que se publica el resultado |
 | `solicitudes` | Altas y bajas de jugadores pedidas por los delegados | El delegado las crea; el administrador las aprueba o rechaza |
@@ -41,12 +42,18 @@ El sitio público descarga solo el torneo en curso. Los terminados se descargan 
 
 ### Respaldo
 
-En el panel, pestaña **Torneo → Respaldo**: **Descargar respaldo** guarda un JSON con todas las colecciones. Desde ese archivo se restaura un torneo con sus cobros, aunque se haya borrado. Las demás colecciones van en el archivo, pero no se restauran desde el panel, y las contraseñas no se incluyen. El archivo trae los correos de los delegados y los cobros: no lo subas al repositorio.
+En el panel, pestaña **Torneo → Respaldo**: **Descargar respaldo** guarda un JSON con todas las colecciones. Desde ese archivo se restaura un torneo con sus datos reservados y sus cobros, aunque se haya borrado. Antes de escribir se revisa que el archivo no tenga referencias rotas (equipos, jugadores, sorteos, suspensiones y llaves de la liguilla) y se avisa qué cobros se borran o cambian; si se pierden, cambian o quedan a la vista datos reservados, se pide una segunda confirmación con las cantidades. Si el archivo no dice qué datos reservados había, los actuales se conservan; si el archivo no trae la colección `cobros`, los actuales se conservan. No se puede restaurar un torneo en curso mientras haya otro en curso. Las demás colecciones van en el archivo, pero no se restauran desde el panel, y las contraseñas no se incluyen. El archivo trae los correos de los delegados y los cobros: no lo subas al repositorio.
 
 ### Publicar las reglas
 
 1. Consola de Firebase → **Firestore → Reglas**.
 2. Pega el contenido de [firestore.rules](firestore.rules) y da clic en **Publicar**.
+
+### Si algo falla después de publicar
+
+1. En las reglas, cambia `cambiosAbiertos()` para que devuelva `false` y publica. Nadie puede cambiar torneos, datos reservados ni cobros; el sitio público y las capturas de los delegados siguen.
+2. Corrige la app y despliégala. **No publiques reglas anteriores ni vuelvas a abrir la escritura a una versión anterior de la app**: guardaría a la vista de todos qué jugadores son menores de edad y los anuncios sin publicar.
+3. Vuelve a `true`, publica y recarga el panel. Si aparece **Datos reservados por separar**, pulsa **Separar ahora**; termina solo cuando no queda ningún torneo pendiente.
 
 ### Dar de alta al administrador
 

@@ -34,6 +34,8 @@ export interface Equipo {
   color: string
   /** Como en el listín: director técnico, hasta dos auxiliares y médico. */
   cuerpoTecnico?: MiembroCuerpoTecnico[]
+  /** Lugar que le dio la liga en el sorteo (RN-002). Solo vale mientras siga empatado con esos mismos equipos. */
+  sorteo?: { lugar: number; entre: string[] }
 }
 
 export type Posicion = 'portero' | 'defensa' | 'carrilero' | 'medio' | 'delantero'
@@ -45,7 +47,7 @@ export interface Jugador {
   /** Opcional: en el listín de la liga el número de camiseta se anota en cada partido. */
   numero?: number
   posicion?: Posicion
-  /** Menor de edad; en el listín se marca con "(M)". Solo se muestra en el panel del administrador. */
+  /** Menor de edad; en el listín se marca con "(M)". Solo lo recibe el panel del administrador (ver lib/privados.ts). */
   menor?: boolean
 }
 
@@ -77,6 +79,9 @@ export interface Partido {
   /** Número de llave dentro de la ronda (de 1 a 4 en cuartos). */
   llave?: number
   vuelta?: 'ida' | 'vuelta'
+  /** Solo en liguilla: lugar de cada equipo en la tabla con la que se formó el cuadro. No cambia si la tabla se corrige. */
+  lugarLocal?: number
+  lugarVisitante?: number
   /** Hora local sin zona horaria, por ejemplo "2026-11-07T10:00". Vacío si está aplazado y aún no tiene fecha. */
   fecha: string
   cancha: string
@@ -121,6 +126,8 @@ export interface Torneo {
   anuncios?: Anuncio[]
   /** Milisegundos; lo pone el servidor al crear el torneo. */
   creadoEn?: number
+  /** Solo en el panel: sus datos reservados siguen en el documento público (ver lib/privados.ts). */
+  porSeparar?: boolean
 }
 
 export type TipoAnuncio = 'oficial' | 'regular'

@@ -1,8 +1,8 @@
 import { useState, type ChangeEvent } from 'react'
 import { nombreTorneo } from '../lib/formato'
-import { descargarRespaldo, leerRespaldo, restaurarTorneo, type Respaldo as Archivo } from '../lib/respaldo'
+import { descargarRespaldo, leerRespaldo, prepararRestauracion, restaurarTorneo, type Respaldo as Archivo } from '../lib/respaldo'
 import type { Torneo } from '../types'
-import { useGuardado } from './useGuardado'
+import { ErrorValidacion, useGuardado } from './useGuardado'
 
 /** Descarga de todos los datos de la liga y restauración de un torneo desde ese archivo. */
 export function Respaldo() {
@@ -16,14 +16,24 @@ export function Respaldo() {
     if (f) await guardar(async () => setArchivo(leerRespaldo(await f.text())), 'Archivo leído')
   }
 
-  function restaurar(id: string, nombre: string) {
-    const confirmado = window.confirm(
-      `¿Restaurar ${nombre}? Quedará como estaba en el respaldo y se perderá lo capturado después. Antes se descarga un respaldo de lo que hay ahora.`,
-    )
-    if (!confirmado) return
-    guardar(async () => {
+  async function restaurar(id: string, nombre: string) {
+    await guardar(async () => {
+      const plan = await prepararRestauracion(archivo!, id)
+      const confirmado = window.confirm(
+        [
+          `¿Restaurar ${nombre}? Quedará como estaba en el respaldo y se perderá lo capturado después. Antes se descarga un respaldo de lo que hay ahora.`,
+          ...plan.avisos,
+        ].join('\n\n'),
+      )
+      const aceptaReservados =
+        confirmado &&
+        plan.reservados.length > 0 &&
+        window.confirm(
+          ['DATOS RESERVADOS. Esta restauración afecta lo que solo ve el administrador:', ...plan.reservados, '¿Confirmas que quieres continuar?'].join('\n\n'),
+        )
+      if (!confirmado || (plan.reservados.length > 0 && !aceptaReservados)) throw new ErrorValidacion('Restauración cancelada; no se cambió nada.')
       await descargarRespaldo()
-      await restaurarTorneo(archivo!, id)
+      await restaurarTorneo(archivo!, id, plan, aceptaReservados)
       setArchivo(null)
     }, 'Torneo restaurado')
   }

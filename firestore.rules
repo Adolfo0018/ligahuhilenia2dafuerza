@@ -19,6 +19,12 @@ service cloud.firestore {
       return request.auth != null && ficha().rol == 'delegado' && ficha().equipoId == equipoId;
     }
 
+    // Pausa ante una falla: cambia a false y publica. Nadie puede cambiar torneos, datos reservados ni cobros; el sitio se
+    // sigue viendo. Nunca vuelvas a publicar reglas anteriores: dejan guardar a versiones de la app que exponen datos (RF-027).
+    function cambiosAbiertos() {
+      return true;
+    }
+
     function texto(valor, maximo) {
       return valor is string && valor.size() > 0 && valor.size() <= maximo;
     }
@@ -37,22 +43,24 @@ service cloud.firestore {
       allow update, delete: if esAdmin();
     }
 
-    // Un documento por torneo con sus equipos, jugadores y partidos. Cualquiera lo consulta;
-    // solo el administrador lo modifica (RNF-002).
+    // Un documento por torneo con sus equipos, jugadores y partidos. Cualquiera lo consulta completo;
+    // solo el administrador lo modifica (RNF-002). Lo reservado va en "privados".
+    // La hora va en "guardadoEn" y no en "actualizadoEn" a propósito: así se rechaza lo que escriba una versión anterior
+    // de la app, que volvería a poner aquí los datos reservados. Las reglas no pueden revisar jugador por jugador.
     match /torneos/{torneoId} {
       allow read: if true;
-      allow create: if esAdmin()
+      allow create: if cambiosAbiertos() && esAdmin()
         && torneoValido(request.resource.data)
         && request.resource.data.creadoEn == request.time;
-      allow update: if esAdmin()
+      allow update: if cambiosAbiertos() && esAdmin()
         && torneoValido(request.resource.data)
         && request.resource.data.creadoEn == resource.data.creadoEn;
-      allow delete: if esAdmin();
+      allow delete: if cambiosAbiertos() && esAdmin();
     }
 
     function torneoValido(t) {
-      return t.keys().hasOnly(['tipo', 'nombre', 'estado', 'equipos', 'jugadores', 'partidos', 'suspensiones', 'sanciones', 'plazoCapturaHoras', 'anuncios', 'creadoEn', 'actualizadoEn'])
-        && t.keys().hasAll(['tipo', 'nombre', 'estado', 'equipos', 'jugadores', 'partidos', 'suspensiones', 'sanciones', 'creadoEn', 'actualizadoEn'])
+      return t.keys().hasOnly(['tipo', 'nombre', 'estado', 'equipos', 'jugadores', 'partidos', 'suspensiones', 'sanciones', 'plazoCapturaHoras', 'anuncios', 'publicados', 'creadoEn', 'guardadoEn'])
+        && t.keys().hasAll(['tipo', 'nombre', 'estado', 'equipos', 'jugadores', 'partidos', 'suspensiones', 'sanciones', 'publicados', 'creadoEn', 'guardadoEn'])
         && t.tipo in ['liga', 'copa']
         && t.estado in ['regular', 'liguilla', 'terminado']
         && texto(t.nombre, 40)
@@ -61,13 +69,31 @@ service cloud.firestore {
         && t.partidos is list && t.partidos.size() <= 500
         && t.suspensiones is list
         && t.sanciones is list
+        && t.publicados is list && t.publicados.size() <= 500
         && (!('anuncios' in t) || (t.anuncios is list && t.anuncios.size() <= 300))
         && (!('plazoCapturaHoras' in t) || (t.plazoCapturaHoras is int && t.plazoCapturaHoras >= 1 && t.plazoCapturaHoras <= 168))
-        && t.actualizadoEn == request.time;
+        && t.guardadoEn == request.time;
+    }
+
+    // Datos reservados de cada torneo (con su mismo id): qué jugadores son menores de edad (RF-027) y los anuncios que
+    // no están publicados (RF-030). Solo el administrador.
+    match /privados/{torneoId} {
+      allow read: if esAdmin();
+      allow delete: if cambiosAbiertos() && esAdmin();
+      allow create, update: if cambiosAbiertos() && esAdmin()
+        && request.resource.data.keys().hasOnly(['menores', 'anuncios', 'actualizadoEn'])
+        && request.resource.data.menores is map
+        && request.resource.data.anuncios is list && request.resource.data.anuncios.size() <= 300
+        && request.resource.data.actualizadoEn == request.time;
+    }
+
+    // El resultado ya se publicó. Un torneo que aún no se guarda con el formato nuevo no trae la lista.
+    function yaPublicado(d) {
+      return d.partidoId in get(/databases/$(database)/documents/torneos/$(d.torneoId)).data.get('publicados', []);
     }
 
     // Captura de un delegado para un partido (RN-006). Solo la ven él y el administrador, así nadie ve
-    // la del rival antes de publicarse (CA-009). Al publicarse se cierra y ya no la puede cambiar (RN-013).
+    // la del rival antes de publicarse (CA-009). Al publicarse se cierra y ya no la puede cambiar ni enviar (RN-013).
     // El administrador solo toma de cada captura los eventos del equipo que la envió.
     match /capturas/{capturaId} {
       allow read: if esAdmin() || (request.auth != null && esDelegadoDe(resource.data.equipoId));
@@ -79,7 +105,8 @@ service cloud.firestore {
         && request.resource.data.enviadoPor == request.auth.uid
         && request.resource.data.enviadoEn == request.time
         && request.resource.data.eventos is list && request.resource.data.eventos.size() <= 60
-        && (resource == null || resource.data.cerrada == false);
+        && (resource == null || resource.data.cerrada == false)
+        && !yaPublicado(request.resource.data);
       allow update: if esAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cerrada']);
       allow delete: if esAdmin();
@@ -94,7 +121,8 @@ service cloud.firestore {
         && enVivoValido(id, request.resource.data)
         && request.resource.data.estado == 'primer'
         && request.resource.data.golesLocal.size() == 0
-        && request.resource.data.golesVisitante.size() == 0;
+        && request.resource.data.golesVisitante.size() == 0
+        && !yaPublicado(request.resource.data);
       allow update: if enVivoValido(id, request.resource.data) && (esAdmin() || (
         resource.data.estado != 'final'
         && participa(resource.data)
@@ -121,8 +149,9 @@ service cloud.firestore {
     // Importe y estado de pago de la publicidad (un documento por torneo, con el id del torneo). Solo el administrador
     // lo lee y lo escribe: el público ve los anuncios dentro del torneo, pero nunca lo que se cobró.
     match /cobros/{torneoId} {
-      allow read, delete: if esAdmin();
-      allow create, update: if esAdmin()
+      allow read: if esAdmin();
+      allow delete: if cambiosAbiertos() && esAdmin();
+      allow create, update: if cambiosAbiertos() && esAdmin()
         && request.resource.data.keys().hasOnly(['porAnuncio', 'actualizadoEn'])
         && request.resource.data.porAnuncio is map
         && request.resource.data.actualizadoEn == request.time;

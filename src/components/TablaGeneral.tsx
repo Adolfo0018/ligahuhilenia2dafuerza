@@ -18,7 +18,7 @@ export function TablaGeneral({ tabla }: { tabla: FilaTabla[] }) {
   return (
     <>
       <div className="tarjeta tabla-envoltura">
-        <table className="tabla">
+        <table className="tabla tabla-general">
           <caption className="sr-only">Tabla general de la fase regular</caption>
           <thead>
             <tr>

@@ -108,7 +108,7 @@ function FaseRegular() {
         </div>
       </div>
 
-      {importando && <ImportarCalendario onListo={() => setImportando(false)} />}
+      {importando && <ImportarCalendario capturas={capturas} onListo={() => setImportando(false)} />}
       {agregando && <FormPartido jornadaInicial={jornada} onListo={() => setAgregando(false)} />}
       {partidos.length ? (
         <div className="lista-admin">
@@ -165,8 +165,8 @@ export function TarjetaPartidoAdmin({ partido, capturas }: { partido: Partido; c
       <CapturaResultado
         partido={partido}
         eventosIniciales={usarCapturas ? eventosParaRevision(partido, capturas, vivo) : undefined}
-        capturas={capturas.map((c) => c.id)}
-        enVivoId={enVivo?.id}
+        capturas={capturas}
+        vivo={enVivo}
         penalesIniciales={
           usarCapturas
             ? {

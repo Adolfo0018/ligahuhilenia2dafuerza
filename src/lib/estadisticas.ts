@@ -1,4 +1,4 @@
-import type { Equipo, Evento, Jugador, Partido, Torneo } from '../types'
+import type { Equipo, Evento, Jugador, Partido, Suspension, Torneo } from '../types'
 import { estaPublicado, golesDe, juegaEn, porFecha } from './partidos'
 import { resumirEquipo, type FilaTabla } from './tabla'
 
@@ -105,20 +105,35 @@ export interface Suspendido {
   motivo: string
 }
 
+/**
+ * Partidos que le faltan por cumplir a una suspensión: descuentan los publicados de su equipo posteriores al de origen (RN-010).
+ * Con `antesDe` solo cuentan los anteriores a ese partido. Si el de origen no tiene fecha no se sabe cuáles son posteriores,
+ * así que no se descuenta ninguno hasta que la tenga; un partido sin fecha tampoco descuenta.
+ */
+export function faltanDe(t: Torneo, s: Suspension, antesDe?: Partido): number {
+  const origen = t.partidos.find((p) => p.id === s.partidoId)
+  const jugador = t.jugadores.find((j) => j.id === s.jugadorId)
+  if (!origen || !jugador) return 0
+  if (!origen.fecha) return s.partidos
+  const cumplidos = t.partidos.filter(
+    (p) =>
+      estaPublicado(p) &&
+      p.fecha > origen.fecha &&
+      juegaEn(p, jugador.equipoId) &&
+      (!antesDe?.fecha || (p.id !== antesDe.id && p.fecha < antesDe.fecha)),
+  ).length
+  return Math.max(0, s.partidos - cumplidos)
+}
+
 /** Jugadores que no pueden jugar la próxima jornada. Al terminar el torneo las suspensiones pendientes se eliminan (RN-010). */
 export function suspendidos(t: Torneo): Suspendido[] {
   if (t.estado === 'terminado') return []
   const jugadores = new Map(t.jugadores.map((j) => [j.id, j]))
-  const partidos = new Map(t.partidos.map((p) => [p.id, p]))
-  const publicados = t.partidos.filter(estaPublicado)
   const lista: Suspendido[] = []
   for (const s of t.suspensiones) {
     const jugador = jugadores.get(s.jugadorId)
-    const origen = partidos.get(s.partidoId)
-    if (!jugador || !origen) continue
-    const cumplidos = publicados.filter((p) => p.fecha > origen.fecha && juegaEn(p, jugador.equipoId)).length
-    const faltan = s.partidos - cumplidos
-    if (faltan > 0) lista.push({ jugador, faltan, motivo: s.motivo })
+    const faltan = faltanDe(t, s)
+    if (jugador && faltan > 0) lista.push({ jugador, faltan, motivo: s.motivo })
   }
   return lista.sort((a, b) => b.faltan - a.faltan || a.jugador.nombre.localeCompare(b.jugador.nombre))
 }
@@ -128,18 +143,14 @@ export function suspendidos(t: Torneo): Suspendido[] {
  * jugado todavía los partidos que le tocaban. Sirve para avisar al capturar (RN-010); no bloquea nada.
  */
 export function suspendidosEn(t: Torneo, partido: Partido): Set<string> {
-  if (!partido.fecha) return new Set(suspendidos(t).map((s) => s.jugador.id))
-  const jugadores = new Map(t.jugadores.map((j) => [j.id, j]))
+  if (!partido.fecha && t.estado === 'terminado') return new Set()
   const partidos = new Map(t.partidos.map((p) => [p.id, p]))
   const ids = new Set<string>()
   for (const s of t.suspensiones) {
-    const jugador = jugadores.get(s.jugadorId)
     const origen = partidos.get(s.partidoId)
-    if (!jugador || !origen || origen.id === partido.id || !origen.fecha || origen.fecha >= partido.fecha) continue
-    const cumplidos = t.partidos.filter(
-      (p) => estaPublicado(p) && p.id !== partido.id && p.fecha > origen.fecha && p.fecha < partido.fecha && juegaEn(p, jugador.equipoId),
-    ).length
-    if (cumplidos < s.partidos) ids.add(jugador.id)
+    if (!origen || origen.id === partido.id) continue
+    if (origen.fecha && partido.fecha && origen.fecha >= partido.fecha) continue
+    if (faltanDe(t, s, partido) > 0) ids.add(s.jugadorId)
   }
   return ids
 }

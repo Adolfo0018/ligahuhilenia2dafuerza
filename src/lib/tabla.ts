@@ -19,6 +19,8 @@ export interface FilaTabla {
   puntos: number
   /** Últimos 5 resultados, el más reciente al final. */
   racha: Resultado[]
+  /** Ids de los equipos con los que sigue empatado tras agotar los criterios, si falta el sorteo de la liga. Su orden es provisional. */
+  faltaSorteo?: string[]
 }
 
 /** Suma los partidos de un equipo con 3 puntos por victoria y 1 por empate (RN-001). */
@@ -99,16 +101,38 @@ function desempatar(grupo: FilaTabla[], partidos: Partido[]): FilaTabla[] {
       return [f.equipo.id, { directo: resumirEquipo(f.equipo, entreEllos), golesVisitante, juegoLimpio }]
     }),
   )
-  return [...grupo].sort((a, b) => {
+  const comparar = (a: FilaTabla, b: FilaTabla) => {
     const ca = criterios.get(a.equipo.id)!
     const cb = criterios.get(b.equipo.id)!
     return (
       cb.directo.puntos - ca.directo.puntos ||
       cb.directo.diferencia - ca.directo.diferencia ||
       cb.golesVisitante - ca.golesVisitante ||
-      ca.juegoLimpio - cb.juegoLimpio ||
-      // El sorteo lo hace el administrador; mientras tanto se ordena por nombre.
-      a.equipo.nombre.localeCompare(b.equipo.nombre)
+      ca.juegoLimpio - cb.juegoLimpio
     )
-  })
+  }
+  const orden = [...grupo].sort(comparar)
+  const tabla: FilaTabla[] = []
+  for (let i = 0; i < orden.length; ) {
+    let j = i + 1
+    while (j < orden.length && comparar(orden[i], orden[j]) === 0) j++
+    tabla.push(...(j - i > 1 ? sortear(orden.slice(i, j)) : [orden[i]]))
+    i = j
+  }
+  return tabla
+}
+
+/** Agotados los criterios decide el sorteo que registró la liga; mientras falte, el orden por nombre es solo provisional. */
+function sortear(empatados: FilaTabla[]): FilaTabla[] {
+  const ids = empatados.map((f) => f.equipo.id).sort()
+  const lugares = new Set(empatados.map((f) => f.equipo.sorteo?.lugar))
+  // Un sorteo guardado a medias (sin `lugar` o sin `entre`) cuenta como si no existiera.
+  const resuelto =
+    !lugares.has(undefined) &&
+    lugares.size === ids.length &&
+    empatados.every(({ equipo: { sorteo } }) => Array.isArray(sorteo?.entre) && [...sorteo.entre].sort().join() === ids.join())
+  if (resuelto) return empatados.sort((a, b) => a.equipo.sorteo!.lugar - b.equipo.sorteo!.lugar)
+  return empatados
+    .sort((a, b) => a.equipo.nombre.localeCompare(b.equipo.nombre))
+    .map((f) => ({ ...f, faltaSorteo: ids }))
 }

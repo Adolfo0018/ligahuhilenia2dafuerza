@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useTorneo } from '../lib/contexto'
+import { useEnVivoTorneo } from '../lib/envivo'
 import { fechaCorta } from '../lib/formato'
-import { modificarTorneo } from '../lib/repositorio'
+import { importarCalendario, seVanAPublicar } from '../lib/repositorio'
+import type { Captura } from '../types'
 import { COLUMNAS, exportarCalendario, leerCalendario, planear, type TipoCambio } from './calendario'
 import { useGuardado } from './useGuardado'
 
@@ -26,18 +28,31 @@ export function descargarCalendario(nombreTorneo: string, contenido: string) {
   URL.revokeObjectURL(url)
 }
 
-export function ImportarCalendario({ onListo }: { onListo: () => void }) {
+export function ImportarCalendario({ capturas, onListo }: { capturas: Captura[]; onListo: () => void }) {
   const { torneo, equipo } = useTorneo()
+  const vivos = useEnVivoTorneo()
   const [texto, setTexto] = useState('')
   const { guardar, guardando, aviso } = useGuardado()
   const plan = useMemo(() => (texto.trim() ? planear(torneo, leerCalendario(texto, torneo)) : null), [texto, torneo])
   const cuenta = (tipo: TipoCambio) => plan?.cambios.filter((c) => c.tipo === tipo).length ?? 0
   const porGuardar = cuenta('nuevo') + cuenta('actualiza')
+  const publica = new Set(plan ? seVanAPublicar(torneo, plan).map((p) => p.id) : [])
+
+  /** Lo que se cierra al publicar un resultado que ya tenía envíos de los delegados. */
+  function cierra(partidoId?: string) {
+    if (!partidoId || !publica.has(partidoId)) return ''
+    const n = capturas.filter((c) => c.partidoId === partidoId).length
+    const partes = [
+      n && `cierra ${n === 1 ? '1 captura' : `${n} capturas`} de los delegados`,
+      vivos.some((v) => v.partidoId === partidoId) && 'quita el marcador en vivo',
+    ].filter(Boolean)
+    return partes.length ? `; ${partes.join(' y ')}` : ''
+  }
 
   async function aplicar() {
-    // Se vuelve a planear dentro de la transacción, sobre la versión más reciente del torneo.
+    if (!plan) return
     const ok = await guardar(
-      () => modificarTorneo(torneo.id, (t) => ({ partidos: planear(t, leerCalendario(texto, t)).partidos })),
+      () => importarCalendario(torneo.id, { torneo, plan, capturas, vivos }, (t) => planear(t, leerCalendario(texto, t))),
       `${porGuardar === 1 ? '1 partido guardado' : `${porGuardar} partidos guardados`}`,
     )
     if (ok) setTexto('')
@@ -116,6 +131,7 @@ export function ImportarCalendario({ onListo }: { onListo: () => void }) {
                       </td>
                       <td>
                         <span className={`insignia importar-insignia-${c.tipo}`}>{ETIQUETAS[c.tipo]}</span> {c.detalle}
+                        {cierra(c.partidoId)}
                       </td>
                     </tr>
                   )

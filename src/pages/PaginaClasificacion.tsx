@@ -17,7 +17,7 @@ const VISTAS: { id: Vista; nombre: string }[] = [
 export function PaginaClasificacion({ config }: { config: ConfigSitio }) {
   const { torneo } = useTorneo()
   const tabla = useMemo(() => calcularTabla(torneo), [torneo])
-  const llaves = useMemo(() => armarLlaves(torneo, tabla), [torneo, tabla])
+  const llaves = useMemo(() => armarLlaves(torneo), [torneo])
   const [elegida, setVista] = useState<Vista>(llaves.length && torneo.estado !== 'regular' ? 'liguilla' : 'tabla')
   const vistas = VISTAS.filter((v) => seVe(config, `clasificacion.${v.id}`))
   const vista = vistas.find((v) => v.id === elegida)?.id ?? vistas[0]?.id ?? 'tabla'

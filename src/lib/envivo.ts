@@ -41,7 +41,7 @@ const milisegundos = (valor: unknown) => (valor as { toMillis?: () => number } |
 
 export const idEnVivo = (torneoId: string, partidoId: string) => `${torneoId}_${partidoId}`
 
-function aEnVivo(id: string, d: DocumentData): EnVivo {
+export function aEnVivo(id: string, d: DocumentData): EnVivo {
   return {
     id,
     torneoId: d.torneoId,
@@ -157,7 +157,7 @@ export async function guardarGoles(v: EnVivo, equipoId: string, goles: GolEnVivo
   })
 }
 
-/** Solo el administrador: al publicar el resultado o para descartar un en vivo equivocado. */
+/** Solo el administrador, para descartar un en vivo equivocado. Al publicar el resultado lo borra `publicarResultado`. */
 export async function borrarEnVivo(id: string) {
   await deleteDoc(doc(base(), COLECCION, id))
 }

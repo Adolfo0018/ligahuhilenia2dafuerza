@@ -1,4 +1,4 @@
-import { cruzar, RONDAS, sembrar, type Llave } from '../lib/liguilla'
+import { cruzar, paseSinConfirmar, RONDAS, sembrar, type Llave } from '../lib/liguilla'
 import { estaPublicado, golesDe } from '../lib/partidos'
 import { LUGARES_LIGUILLA, type FilaTabla } from '../lib/tabla'
 import type { Partido } from '../types'
@@ -62,11 +62,11 @@ function TarjetaLlave({ llave }: { llave: Llave }) {
           </tr>
         </thead>
         <tbody>
-          {[llave.alto, llave.bajo].map((s) => {
+          {(llave.registros?.equipos ?? [llave.alto, llave.bajo]).map((s) => {
             const clase = llave.ganador ? (llave.ganador.equipo.id === s.equipo.id ? 'avanza' : 'eliminado') : undefined
             return (
               <tr key={s.equipo.id} className={clase}>
-                <td className="llave-lugar">{s.lugar}</td>
+                <td className="llave-lugar">{s.lugar ?? '–'}</td>
                 <th scope="row" className="llave-equipo">
                   <span className="equipo-celda">
                     <Escudo equipo={s.equipo} chico />
@@ -105,9 +105,11 @@ function ColumnasLlave({ goles = false }: { goles?: boolean }) {
 
 function NotaLlave({ llave }: { llave: Llave }) {
   let nota = ''
-  if (llave.desempate === 'posicion') nota = `Global empatado: avanza ${llave.alto.equipo.nombre} por mejor posición`
+  if (llave.revision) nota = `Pase pendiente de revisión por la liga: ${llave.revision}`
+  else if (llave.desempate === 'posicion') nota = `Global empatado: avanza ${llave.alto.equipo.nombre} por mejor posición`
   else if (llave.desempate === 'penales' && llave.penales)
     nota = `Global empatado tras el tiempo extra · Penales ${llave.penales.alto}-${llave.penales.bajo}`
+  else if (paseSinConfirmar(llave)) nota = 'Global empatado: pase pendiente de confirmar por la liga'
   else if (!llave.global) nota = llave.ida && estaPublicado(llave.ida) ? 'Falta la vuelta' : 'Por jugarse'
   return nota ? <p className="llave-nota">{nota}</p> : null
 }

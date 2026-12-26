@@ -701,6 +701,14 @@ button.partido-cuerpo:hover {
   text-overflow: ellipsis;
 }
 
+/* En la clasificación el nombre se lee completo: baja de renglón en vez de recortarse. */
+.tabla-general .equipo-celda > span:last-child {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.2;
+}
+
 .tabla .col-pts {
   font-family: var(--fuente-numeros);
   font-size: 1.05rem;
@@ -725,7 +733,7 @@ button.partido-cuerpo:hover {
   vertical-align: baseline;
 }
 
-/* En celular la racha se omite y el nombre se recorta para que quepan todas las columnas, hasta Pts. */
+/* En celular la racha se omite y el nombre se estrecha para que quepan todas las columnas, hasta Pts. */
 @media (max-width: 559px) {
   .col-racha {
     display: none;
@@ -747,6 +755,19 @@ button.partido-cuerpo:hover {
 
   .tabla .equipo-celda {
     max-width: 112px;
+  }
+
+  .tabla-general .equipo-celda {
+    gap: 6px;
+    font-size: 0.8rem;
+    hyphens: auto;
+  }
+}
+
+/* En pantallas muy angostas el nombre necesita el espacio del escudo. */
+@media (max-width: 359px) {
+  .tabla-general .escudo {
+    display: none;
   }
 }
 
