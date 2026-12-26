@@ -5,7 +5,7 @@ import { PiePagina } from './components/PiePagina'
 import { ProveedorTorneo } from './lib/contexto'
 import { ProveedorEnVivo } from './lib/envivo'
 import { seVe, useConfigSitio, type ConfigSitio } from './lib/sitio'
-import { useTorneos } from './lib/torneos'
+import { useHayTerminados, useTorneos } from './lib/torneos'
 import { PaginaClasificacion } from './pages/PaginaClasificacion'
 import { PaginaEstadisticas } from './pages/PaginaEstadisticas'
 import { PaginaPartidos } from './pages/PaginaPartidos'
@@ -53,15 +53,19 @@ function useTardando(cargando: boolean): boolean {
 }
 
 function SitioPublico() {
-  const carga = useTorneos()
-  const cargaConfig = useConfigSitio()
   const [inicio] = useState(leerUrl)
+  const [verTodos, setVerTodos] = useState(false)
+  const carga = useTorneos({ todos: verTodos, id: inicio.torneoId })
+  const hayTerminados = useHayTerminados()
+  const cargaConfig = useConfigSitio()
   const [torneoId, setTorneoId] = useState(inicio.torneoId)
   const [elegida, setSeccion] = useState<Seccion>(inicio.seccion)
   // Mientras llega la configuración no se muestra nada, para no enseñar por un instante lo que el administrador ocultó.
   const config: ConfigSitio | null = cargaConfig.estado === 'listo' ? cargaConfig.config : null
   const torneos = carga.estado === 'listo' && config ? carga.torneos : []
   const torneo = torneos.find((t) => t.id === torneoId) ?? torneos[0]
+  // Los terminados se descargan solo si alguien los pide.
+  const onAnteriores = hayTerminados && !verTodos && torneos.every((t) => t.estado !== 'terminado') ? () => setVerTodos(true) : undefined
   const tardando = useTardando(carga.estado === 'cargando' || !config)
   const secciones = config ? SECCIONES.filter((s) => seVe(config, s.id)) : []
   // Si la sección del enlace está oculta, se abre la primera visible.
@@ -99,7 +103,7 @@ function SitioPublico() {
   if (!secciones.length) {
     return (
       <ProveedorTorneo torneo={torneo}>
-        <Encabezado torneos={torneos} actual={torneo} onCambiar={setTorneoId} />
+        <Encabezado torneos={torneos} actual={torneo} onCambiar={setTorneoId} onAnteriores={onAnteriores} />
         <main className="contenido">
           <p className="vacio" role="status">
             Por ahora la liga no tiene información publicada en el sitio.
@@ -113,7 +117,7 @@ function SitioPublico() {
   return (
     <ProveedorTorneo torneo={torneo}>
       <ProveedorEnVivo torneoId={torneo.estado === 'terminado' ? undefined : torneo.id}>
-      <Encabezado torneos={torneos} actual={torneo} onCambiar={setTorneoId} />
+      <Encabezado torneos={torneos} actual={torneo} onCambiar={setTorneoId} onAnteriores={onAnteriores} />
       {secciones.length > 1 && <NavSecciones secciones={secciones} actual={seccion} onCambiar={setSeccion} />}
       {/* La clave reinicia filtros y jornada al cambiar de torneo. */}
       <main className="contenido" key={torneo.id}>

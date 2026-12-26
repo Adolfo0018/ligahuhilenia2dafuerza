@@ -4,6 +4,7 @@ import { PLAZO_CAPTURA_HORAS } from '../lib/delegados'
 import { nombreTorneo } from '../lib/formato'
 import { borrarTorneo, modificarTorneo } from '../lib/repositorio'
 import type { EstadoTorneo, TipoCompetencia } from '../types'
+import { Respaldo } from './Respaldo'
 import { useGuardado } from './useGuardado'
 
 /** Firestore no acepta documentos de más de 1 MB; un torneo normal ocupa mucho menos. */
@@ -94,6 +95,8 @@ export function SeccionTorneo() {
           </li>
         </ul>
       </div>
+
+      <Respaldo />
 
       <div className="tarjeta formulario zona-peligro">
         <h2 className="titulo-seccion">Borrar torneo</h2>

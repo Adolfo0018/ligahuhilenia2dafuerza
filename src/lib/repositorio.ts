@@ -2,9 +2,12 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   onSnapshot,
+  query,
   runTransaction,
   serverTimestamp,
+  where,
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore'
@@ -38,13 +41,23 @@ export function aTorneo(id: string, d: DocumentData): Torneo {
   }
 }
 
-/** Escucha todos los torneos en tiempo real: al publicar un resultado, la vista se actualiza sin recargar (RNF-004). */
-export function escucharTorneos(alCambiar: (torneos: Torneo[]) => void, alFallar: (error: Error) => void) {
+/**
+ * Escucha los torneos en tiempo real: al publicar un resultado, la vista se actualiza sin recargar (RNF-004).
+ * Sin `todos` descarga solo el que está en curso: cada torneo pesa decenas de KB y los terminados casi nadie los abre.
+ */
+export function escucharTorneos(todos: boolean, alCambiar: (torneos: Torneo[]) => void, alFallar: (error: Error) => void) {
+  const torneos = collection(base(), TORNEOS)
   return onSnapshot(
-    collection(base(), TORNEOS),
+    todos ? torneos : query(torneos, where('estado', 'in', ['regular', 'liguilla'])),
     (snap) => alCambiar(snap.docs.map((d) => aTorneo(d.id, d.data({ serverTimestamps: 'estimate' })))),
     alFallar,
   )
+}
+
+/** Cuántos torneos terminados hay, sin descargarlos (cuesta una lectura). */
+export async function contarTerminados(): Promise<number> {
+  const cuenta = await getCountFromServer(query(collection(base(), TORNEOS), where('estado', '==', 'terminado')))
+  return cuenta.data().count
 }
 
 export interface NuevoTorneo {

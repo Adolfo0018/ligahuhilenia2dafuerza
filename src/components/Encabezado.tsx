@@ -7,9 +7,11 @@ interface Props {
   /** Vacío mientras cargan los torneos o si todavía no hay ninguno. */
   actual?: Torneo
   onCambiar: (id: string) => void
+  /** Presente cuando hay torneos terminados sin descargar. */
+  onAnteriores?: () => void
 }
 
-export function Encabezado({ torneos, actual, onCambiar }: Props) {
+export function Encabezado({ torneos, actual, onCambiar, onAnteriores }: Props) {
   return (
     <header className="encabezado">
       <div className="encabezado-interior">
@@ -26,7 +28,7 @@ export function Encabezado({ torneos, actual, onCambiar }: Props) {
             <h1 className="marca-torneo">{actual ? nombreTorneo(actual) : liga.nombre}</h1>
           </div>
         </div>
-        {torneos.length > 1 && (
+        {(torneos.length > 1 || onAnteriores) && (
           <div className="selector-torneo" role="group" aria-label="Elegir torneo">
             {torneos.map((t) => (
               <button key={t.id} type="button" aria-pressed={t.id === actual?.id} onClick={() => onCambiar(t.id)}>
@@ -34,6 +36,11 @@ export function Encabezado({ torneos, actual, onCambiar }: Props) {
                 <span className="selector-estado">{t.estado === 'terminado' ? 'Terminado' : 'En curso'}</span>
               </button>
             ))}
+            {onAnteriores && (
+              <button type="button" onClick={onAnteriores}>
+                Torneos anteriores
+              </button>
+            )}
           </div>
         )}
       </div>

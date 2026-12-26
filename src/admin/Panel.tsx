@@ -9,6 +9,7 @@ import { auth } from '../lib/sesion'
 import { useTorneos } from '../lib/torneos'
 import { rojasSinSuspension } from '../lib/estadisticas'
 import { NuevoTorneo } from './NuevoTorneo'
+import { Respaldo } from './Respaldo'
 import { SeccionDisciplina } from './SeccionDisciplina'
 import { SeccionSitio } from './SeccionSitio'
 import { SeccionEquipos } from './SeccionEquipos'
@@ -50,7 +51,7 @@ function ContenidoTorneo({ torneo, seccion, onSeccion }: { torneo: Torneo; secci
 }
 
 export function Panel({ usuario }: { usuario: User }) {
-  const carga = useTorneos()
+  const carga = useTorneos({ todos: true })
   const [torneoId, setTorneoId] = useState('')
   const [seccion, setSeccion] = useState<Seccion>('partidos')
   const [creando, setCreando] = useState(false)
@@ -128,7 +129,12 @@ export function Panel({ usuario }: { usuario: User }) {
                 </ProveedorEnVivo>
               </ProveedorTorneo>
             ) : (
-              !creando && <p className="vacio">Todavía no hay torneos. Crea el primero con “Nuevo torneo”.</p>
+              !creando && (
+                <>
+                  <p className="vacio">Todavía no hay torneos. Crea el primero con “Nuevo torneo”.</p>
+                  <Respaldo />
+                </>
+              )
             )}
           </>
         )}

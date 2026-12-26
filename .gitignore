@@ -6,3 +6,4 @@ dist
 .netlify
 .claude
 *.log
+respaldo-liga-*.json

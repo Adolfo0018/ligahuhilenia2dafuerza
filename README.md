@@ -35,6 +35,14 @@ En el panel, pestaña **Publicidad**: elige la jornada o la ronda de liguilla (c
 
 Los logos son archivos WebP en [src/assets/publicidad](src/assets/publicidad/LEEME.md); agregar uno requiere desplegar. La publicidad no suma lecturas al sitio: viaja dentro del documento del torneo que ya se lee.
 
+### Lecturas
+
+El sitio público descarga solo el torneo en curso. Los terminados se descargan al tocar **Torneos anteriores**, al abrir un enlace a uno de ellos o si no hay ninguno en curso. El panel del administrador los trae todos.
+
+### Respaldo
+
+En el panel, pestaña **Torneo → Respaldo**: **Descargar respaldo** guarda un JSON con todas las colecciones. Desde ese archivo se restaura un torneo con sus cobros, aunque se haya borrado. Las demás colecciones van en el archivo, pero no se restauran desde el panel, y las contraseñas no se incluyen. El archivo trae los correos de los delegados y los cobros: no lo subas al repositorio.
+
 ### Publicar las reglas
 
 1. Consola de Firebase → **Firestore → Reglas**.

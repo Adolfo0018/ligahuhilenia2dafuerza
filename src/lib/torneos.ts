@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { torneosDeEjemplo } from '../data/ejemplo'
 import type { Torneo } from '../types'
 import { firebaseConfigurado } from './firebase'
-import { escucharTorneos } from './repositorio'
+import { contarTerminados, escucharTorneos } from './repositorio'
 
 export type CargaTorneos = { estado: 'cargando' } | { estado: 'listo'; torneos: Torneo[] } | { estado: 'error' }
 
@@ -14,17 +14,37 @@ export function ordenarTorneos(lista: Torneo[]): Torneo[] {
   )
 }
 
-/** Torneos de Firestore en tiempo real o, si Firebase aún no está configurado, los de ejemplo. */
-export function useTorneos(): CargaTorneos {
+/**
+ * Torneos de Firestore en tiempo real o, si Firebase aún no está configurado, los de ejemplo.
+ * Normalmente descarga solo el torneo en curso. Los trae todos si se piden (`todos`), si no hay ninguno en curso
+ * o si el que se busca (`id`, por ejemplo de un enlace compartido) ya terminó.
+ */
+export function useTorneos({ todos = false, id = '' }: { todos?: boolean; id?: string } = {}): CargaTorneos {
+  const [faltan, setFaltan] = useState(false)
+  const traerTodos = todos || faltan
   const [carga, setCarga] = useState<CargaTorneos>(() =>
     firebaseConfigurado ? { estado: 'cargando' } : { estado: 'listo', torneos: ordenarTorneos(torneosDeEjemplo) },
   )
   useEffect(() => {
     if (!firebaseConfigurado) return
     return escucharTorneos(
-      (torneos) => setCarga({ estado: 'listo', torneos: ordenarTorneos(torneos) }),
+      traerTodos,
+      (torneos) => {
+        if (!traerTodos && (!torneos.length || (id && !torneos.some((t) => t.id === id)))) return setFaltan(true)
+        setCarga({ estado: 'listo', torneos: ordenarTorneos(torneos) })
+      },
       () => setCarga({ estado: 'error' }),
     )
-  }, [])
+  }, [traerTodos, id])
   return carga
+}
+
+/** Si hay torneos terminados que ofrecer. Si no se puede saber, no se ofrecen: el torneo en curso se ve igual. */
+export function useHayTerminados(): boolean {
+  const [hay, setHay] = useState(false)
+  useEffect(() => {
+    if (!firebaseConfigurado) return
+    contarTerminados().then((n) => setHay(n > 0), () => {})
+  }, [])
+  return hay
 }
