@@ -11,6 +11,7 @@ export function Respaldo() {
 
   async function elegir(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
+    e.target.value = '' // Permite volver a elegir el mismo archivo.
     setArchivo(null)
     if (f) await guardar(async () => setArchivo(leerRespaldo(await f.text())), 'Archivo leído')
   }
@@ -23,6 +24,7 @@ export function Respaldo() {
     guardar(async () => {
       await descargarRespaldo()
       await restaurarTorneo(archivo!, id)
+      setArchivo(null)
     }, 'Torneo restaurado')
   }
 
@@ -37,29 +39,37 @@ export function Respaldo() {
         <button type="button" className="boton" onClick={() => guardar(descargarRespaldo, 'Respaldo descargado')} disabled={guardando}>
           Descargar respaldo
         </button>
+        <label className="boton boton-secundario boton-archivo" aria-disabled={guardando}>
+          Restaurar desde un archivo
+          <input className="sr-only" type="file" accept=".json,application/json" onChange={elegir} disabled={guardando} />
+        </label>
       </div>
-      <label className="campo">
-        <span>Restaurar un torneo desde un respaldo</span>
-        <input type="file" accept=".json,application/json" onChange={elegir} disabled={guardando} />
-      </label>
       {archivo && (
-        <>
+        <div className="respaldo-archivo">
           <p className="nota">Respaldo del {new Date(archivo.fecha).toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' })}</p>
-          {Object.entries(archivo.datos.torneos).map(([id, datos]) => {
-            const t = datos as Torneo
-            const publicados = t.partidos.filter((p) => p.estado === 'finalizado' || p.estado === 'administrativo').length
-            return (
-              <div className="acciones" key={id}>
-                <span>
-                  <strong>{nombreTorneo(t)}</strong>: {t.equipos.length} equipos, {t.jugadores.length} jugadores, {publicados} resultados
-                </span>
-                <button type="button" className="boton boton-chico boton-secundario" onClick={() => restaurar(id, nombreTorneo(t))} disabled={guardando}>
-                  Restaurar
-                </button>
-              </div>
-            )
-          })}
-        </>
+          <ul>
+            {Object.entries(archivo.datos.torneos).map(([id, datos]) => {
+              const t = datos as Torneo
+              const publicados = t.partidos.filter((p) => p.estado === 'finalizado' || p.estado === 'administrativo').length
+              return (
+                <li key={id}>
+                  <div>
+                    <strong>{nombreTorneo(t)}</strong>
+                    <span className="nota">
+                      {t.equipos.length} equipos · {t.jugadores.length} jugadores · {publicados} resultados
+                    </span>
+                  </div>
+                  <button type="button" className="boton boton-chico" onClick={() => restaurar(id, nombreTorneo(t))} disabled={guardando}>
+                    Restaurar
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <button type="button" className="boton-enlace" onClick={() => setArchivo(null)} disabled={guardando}>
+            Cancelar
+          </button>
+        </div>
       )}
       {aviso}
     </div>
