@@ -51,6 +51,8 @@ async function abrir(cuenta, ancho = 375, alto = 860, x = {}) {
 }
 const boton = (p, n, exact = false) => p.getByRole('button', { name: n, exact })
 const tocar = (p, n, exact) => boton(p, n, exact).first().click()
+// OT-003: las secciones del administrador se abren desde el panel «Secciones».
+const seccion = async (p, n) => { await tocar(p, 'Secciones'); await hoja(p).getByRole('button', { name: n }).click(); await cerrada(p) }
 const hoja = (p) => p.getByRole('dialog')
 const cerrada = (p) => hoja(p).waitFor({ state: 'detached' })
 const texto = (p) => p.locator('.delegado').innerText()
@@ -105,7 +107,7 @@ const CASOS = {
     await tocar(b, 'Terminar partido'); comprobar('P03', 'el final muestra el marcador que se confirma', await hoja(b).getByRole('button', { name: 'Terminar 1 – 1' }).count() === 1)
     await hoja(b).getByRole('button', { name: 'Terminar 1 – 1' }).click(); await boton(a, 'Completar captura').waitFor()
     comprobar('P03', 'el final bloquea a los dos delegados: sin sumar, editar ni reabrir', await a.locator('.dlg-anotadores').count() === 0 && await boton(a, /Editar|Reabrir/).count() === 0 && await boton(b, /Editar|Reabrir/).count() === 0)
-    await tocar(ad, /^Partidos$/); await tocar(ad, /en vivo/i); await tocar(ad, 'Reabrir en vivo'); comprobar('P03', 'el administrador reabre y el delegado recupera los controles', await boton(a, '7 · Luis Can').waitFor({ timeout: 4000 }).then(() => true, () => false))
+    await seccion(ad, /^Partidos/); await tocar(ad, 'Ver cierre'); await tocar(ad, 'Reabrir en vivo'); await hoja(ad).getByRole('button', { name: 'Reabrir en vivo' }).click(); comprobar('P03', 'el administrador reabre y el delegado recupera los controles', await boton(a, '7 · Luis Can').waitFor({ timeout: 4000 }).then(() => true, () => false))
     await Promise.all([a, b, ad].map((x) => x.cerrar()))
   },
   async P04() {
@@ -294,7 +296,7 @@ const CASOS = {
     await tocar(p, /^Solicitudes/); await tocar(p, 'Descartar alta de Iván Chan'); await tocar(p, 'Descartar', true); await cerrada(p); comprobar('P11', 'descartar el rechazo', await hay(p, /2 pendientes · 0 rechazadas/))
     await foto(p, 'P11-solicitudes')
     await tocar(p, 'Cancelar alta de Diego Tun')
-    await tocar(ad, /^Pendientes/); await tocar(ad, 'Aprobar todas')
+    await tocar(ad, 'Aprobar todas'); await hoja(ad).getByRole('button', { name: 'Aprobar 2' }).click()
     comprobar('P11', 'si el administrador la resuelve con la hoja abierta, se bloquea y lo dice', await hay(p, 'El administrador ya la resolvió') && await boton(p, 'Sí, cancelar solicitud').isDisabled()); await tocar(p, 'Volver'); await cerrada(p)
     await tocar(p, /^Jugadores/); const t = await texto(p); comprobar('P11', 'plantel y contadores se actualizan solos: entra el alta y sale la baja', /Diego Tun/.test(t) && !/Raúl May/.test(t) && /Plantel aprobado · 3/.test(t) && !/pendientes ·/.test(t))
     comprobar('P11', 'el delegado no tiene cómo aprobar ni ve la edad', await boton(p, /Aprobar|Rechazar/).count() === 0 && !/menor de edad/i.test(t) && !JSON.stringify(await emu.ver('torneos/T')).includes('menor'))
@@ -347,9 +349,9 @@ const CASOS = {
     const v = await nav.newContext({ viewport: { width: 390, height: 844 } }), s = await v.newPage(); s.on('pageerror', (e) => errores.push('público: ' + e.message)); await s.goto(URL_APP); await s.getByText(/Bodka/).first().waitFor(); const r = []
     for (const ver of ['partidos', 'clasificacion', 'estadisticas']) { await s.goto(`${URL_APP}/?ver=${ver}`); await s.getByText(/Bodka|Luis Can/).first().waitFor(); r.push(await s.locator('body').innerText()) }
     comprobar('P14', 'sitio público: tres secciones, sin edad ni reservados', r.every((x) => x.length > 80 && !/menor de edad|undefined|NaN/i.test(x)) && await s.evaluate(() => !document.querySelector('[class*=dlg-],[class*=hoja]'))); await v.close()
-    const ad = await abrir('admin', 1100), menu = {}; for (const b of [/^Pendientes/, /^Partidos$/, /^Disciplina/, /^Equipos y/, /^Publicidad$/, /^Torneo$/, /^Sitio$/]) { await tocar(ad, b); await espera(150); menu[b.source] = (await ad.locator('.admin-seccion').innerText()).length }
-    comprobar('P14', 'administrador: siete secciones', Object.values(menu).every((x) => x > 60), menu); await tocar(ad, /^Pendientes/); await tocar(ad, 'Revisar y publicar'); const c = await ad.locator('.captura').innerText()
-    comprobar('P14', 'revisión del administrador: captura de A y vivo de B, sin duplicar', /1\s*–\s*1/.test(c), c.slice(0, 80).replace(/\s+/g, ' ')); await tocar(ad, 'Publicar resultado')
+    const ad = await abrir('admin', 1100), menu = {}; for (const b of [/^Pendientes/, /^Partidos$/, /^Disciplina/, /^Equipos y/, /^Publicidad$/, /^Torneo y/, /^Sitio$/]) { await seccion(ad, b); await espera(150); menu[b.source] = (await ad.locator('.admin-seccion').innerText()).length }
+    comprobar('P14', 'administrador: siete secciones', Object.values(menu).every((x) => x > 60), menu); await seccion(ad, /^Pendientes/); await tocar(ad, 'Revisar resultado'); const c = (await ad.locator('.adm-tablero .adm-goles').allInnerTexts()).join(' – ')
+    comprobar('P14', 'revisión del administrador: captura de A y vivo de B, sin duplicar', /1\s*–\s*1/.test(c), c.slice(0, 80).replace(/\s+/g, ' ')); await tocar(ad, 'Continuar a publicación'); await hoja(ad).getByRole('button', { name: 'Publicar resultado' }).click()
     comprobar('P14', 'publicar cierra la captura y retira el marcador', await hasta(async () => (await emu.ver('capturas/T_p1_A')).cerrada === true && await emu.ver('envivo/T_p1') === null)); await ad.cerrar()
     const p = await abrir('dA'); comprobar('P14', 'el delegado ve los dos resultados, en lectura', await p.locator('article', { hasText: 'Publicado' }).count() === 2 && await p.locator('article button').count() === 0)
     comprobar('P14', 'el delegado nunca pide datos reservados', !(await p.evaluate(() => window.__consumo.detalle.join())).match(/privados|cobros|usuarios:[2-9]/)); await p.cerrar()

@@ -147,7 +147,8 @@ function validarTorneo(respaldo: Respaldo, id: string) {
     if (!equipo) fallar('hay una suspensión de un jugador que no existe')
     if (!origen) fallar('hay una suspensión cuyo partido de origen no existe')
     if (![origen!.localId, origen!.visitanteId].includes(equipo!)) fallar('hay una suspensión de un partido que no jugó el equipo del jugador')
-    if (!Number.isInteger(s.partidos) || s.partidos < 1) fallar('hay una suspensión sin número de partidos')
+    // 0 es una roja resuelta sin suspensión.
+    if (!Number.isInteger(s.partidos) || s.partidos < 0) fallar('hay una suspensión sin número de partidos')
   }
   const cobros = cobrosDelArchivo(respaldo, id)
   const legibles =

@@ -18,19 +18,17 @@ export function SepararReservados({ torneos }: { torneos: Torneo[] }) {
   }
 
   return (
-    <div className="tarjeta formulario">
-      <h2 className="titulo-seccion">Datos reservados por separar</h2>
-      <p className="nota">
+    <section className="adm-tarjeta adm-tablero">
+      <h2 className="adm-subtitulo">Datos reservados por separar</h2>
+      <p className="adm-nota">
         {faltan.length === 1 ? 'Un torneo todavía guarda' : `${faltan.length} torneos todavía guardan`} en su parte pública qué jugadores son
         menores de edad y los anuncios sin publicar. Al separarlos solo los verá el administrador; no cambia nada más. Antes se descarga un
         respaldo.
       </p>
       {aviso}
-      <div className="acciones">
-        <button type="button" className="boton" onClick={() => guardar(separar, 'Datos reservados separados')} disabled={guardando}>
-          Separar ahora
-        </button>
-      </div>
-    </div>
+      <button type="button" className="adm-dorado" onClick={() => guardar(separar, 'Datos reservados separados')} disabled={guardando}>
+        Separar ahora
+      </button>
+    </section>
   )
 }

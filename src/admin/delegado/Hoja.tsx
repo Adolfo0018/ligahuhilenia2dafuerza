@@ -11,7 +11,7 @@ interface Props {
 const ENFOCABLES = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]'
 
 /**
- * Panel inferior del delegado. Usa <dialog>, que ya deja inactivo lo de atrás. Se cierra con la X, con Escape o con el
+ * Panel inferior del delegado y del administrador. Usa <dialog>, que ya deja inactivo lo de atrás. Se cierra con la X, con Escape o con el
  * botón de cancelar de cada formulario; tocar el fondo no hace nada, para no perder lo escrito.
  */
 export function Hoja({ titulo, ocupada = false, onCerrar, children }: Props) {
@@ -39,7 +39,7 @@ export function Hoja({ titulo, ocupada = false, onCerrar, children }: Props) {
       visible?.removeEventListener('scroll', ajustar)
       hoja.close()
       // Si el botón que la abrió ya no existe (por ejemplo, un gol quitado), el foco va al contenido.
-      const destino = origen instanceof HTMLElement && origen.isConnected && origen !== document.body ? origen : document.querySelector<HTMLElement>('.delegado main')
+      const destino = origen instanceof HTMLElement && origen.isConnected && origen !== document.body ? origen : document.querySelector<HTMLElement>('.delegado main, .administrador main')
       destino?.focus({ preventScroll: true })
     }
   }, [])

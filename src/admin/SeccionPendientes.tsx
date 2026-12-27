@@ -1,219 +1,180 @@
 import { useState } from 'react'
-import { Escudo } from '../components/Escudo'
 import { useTorneo } from '../lib/contexto'
-import {
-  asignarEquipo,
-  quitarAcceso,
-  rechazarCuenta,
-  rechazarSolicitud,
-  useCapturas,
-  useSolicitudes,
-  useUsuarios,
-  venceCaptura,
-  yaSeJugo,
-} from '../lib/delegados'
-import { eventosParaRevision, idEnVivo, marcadorEnVivo, useEnVivoTorneo, type EnVivo } from '../lib/envivo'
-import { fechaCorta, POSICIONES, etiquetaPartido, textoEdad } from '../lib/formato'
-import { estaPublicado } from '../lib/partidos'
+import { asignarEquipo, PLAZO_CAPTURA_HORAS, quitarAcceso, rechazarCuenta, rechazarSolicitud, venceCaptura, yaSeJugo } from '../lib/delegados'
+import { idEnVivo, marcadorEnVivo, type EnVivo } from '../lib/envivo'
+import { etiquetaPartido, fechaCorta, huella, iniciales, POSICIONES, textoEdad } from '../lib/formato'
+import { estaPublicado, porFecha } from '../lib/partidos'
+import { hoyLocal } from '../lib/publicidad'
 import { aprobarSolicitudes, modificarTorneo } from '../lib/repositorio'
-import type { Captura, Partido, Solicitud, Torneo, Usuario } from '../types'
-import { CapturaResultado } from './CapturaResultado'
+import type { Captura, Partido, Sancion, Solicitud, Torneo, Usuario } from '../types'
+import { useAdmin } from './contexto'
 import { inscritoEnOtro } from './listin'
-import { ErrorValidacion, useGuardado } from './useGuardado'
+import { Confirmar, cuantos, Etiqueta, FilaEquipo, Filtros, HojaForm, LineaTorneo, OpcionesEquipo } from './piezas'
+import { ErrorValidacion } from './useGuardado'
 import { normalizar, nuevoId } from './utilidades'
 
-/** Lo que espera una acción del administrador; el panel lo cuenta en la pestaña "Pendientes". */
-export function usePendientes(torneo: Torneo) {
-  const usuarios = useUsuarios()
-  const capturas = useCapturas(torneo.id)
-  const solicitudes = useSolicitudes(torneo.id)
-  const vivos = useEnVivoTorneo()
-  const cuentas = (usuarios ?? []).filter((u) => u.rol === 'pendiente')
-  const altas = (solicitudes ?? []).filter((s) => s.estado === 'pendiente')
-  const partidos = torneo.partidos.filter((p) => !estaPublicado(p) && yaSeJugo(p))
-  const capturasDe = (p: Partido) => (capturas ?? []).filter((c) => c.partidoId === p.id)
-  const vivoDe = (p: Partido) => vivos.find((v) => v.id === idEnVivo(torneo.id, p.id) && v.localId === p.localId && v.visitanteId === p.visitanteId)
-  // Por revisar: con alguna captura, o con el marcador en vivo ya terminado.
-  const porRevisar = torneo.partidos.filter(
-    (p) => !estaPublicado(p) && ((yaSeJugo(p) && capturasDe(p).length > 0) || vivoDe(p)?.estado === 'final'),
-  )
-  // RF-022: venció el plazo y falta la captura de al menos un delegado.
-  // Un partido que se llevó en vivo y ya terminó está en "por revisar", no en vencidos.
-  const vencidos = partidos.filter((p) => (venceCaptura(p, torneo) ?? Infinity) < Date.now() && capturasDe(p).length < 2 && !vivoDe(p))
-  return {
-    usuarios: usuarios ?? [],
-    capturas: capturas ?? [],
-    cuentas,
-    altas,
-    porRevisar,
-    vencidos,
-    capturasDe,
-    vivoDe,
-    total: cuentas.length + altas.length + porRevisar.length + vencidos.filter((p) => capturasDe(p).length === 0).length,
-  }
+export interface PartidoPendiente {
+  partido: Partido
+  capturas: Captura[]
+  vivo?: EnVivo
+  /** Equipos sin captura. */
+  faltan: string[]
+  /** Pasó el plazo, falta alguna captura y no hay marcador en vivo (RF-022). */
+  vencido: boolean
 }
 
-export function SeccionPendientes() {
-  const { torneo } = useTorneo()
-  const pendientes = usePendientes(torneo)
-  const nada = !pendientes.cuentas.length && !pendientes.altas.length && !pendientes.porRevisar.length && !pendientes.vencidos.length
+/** Lo que espera una acción del administrador. Un partido por revisar y además vencido aparece, y cuenta, una sola vez. */
+export function pendientesDe(torneo: Torneo, capturas: Captura[], solicitudes: Solicitud[], usuarios: Usuario[], vivos: EnVivo[]) {
+  const partidos: PartidoPendiente[] = []
+  for (const partido of torneo.partidos) {
+    if (estaPublicado(partido)) continue
+    const lados = [partido.localId, partido.visitanteId]
+    const suyas = capturas.filter((c) => c.partidoId === partido.id && lados.includes(c.equipoId))
+    const vivo = vivos.find((v) => v.id === idEnVivo(torneo.id, partido.id) && v.localId === partido.localId && v.visitanteId === partido.visitanteId)
+    const faltan = lados.filter((id) => !suyas.some((c) => c.equipoId === id))
+    const jugado = yaSeJugo(partido)
+    const vencido = jugado && (venceCaptura(partido, torneo) ?? Infinity) < Date.now() && faltan.length > 0 && !vivo
+    if (vencido || (jugado && suyas.length > 0) || vivo?.estado === 'final') partidos.push({ partido, capturas: suyas, vivo, faltan, vencido })
+  }
+  partidos.sort((a, b) => porFecha(a.partido, b.partido))
+  const plantel = solicitudes.filter((s) => s.estado === 'pendiente')
+  const cuentas = usuarios.filter((u) => u.rol === 'pendiente')
+  return { partidos, plantel, cuentas, total: partidos.length + plantel.length + cuentas.length }
+}
+
+type Pendientes = ReturnType<typeof pendientesDe>
+type Filtro = 'todos' | 'partidos' | 'plantel' | 'cuentas'
+
+const FILTROS: { id: Filtro; nombre: string }[] = [
+  { id: 'todos', nombre: 'Todos' },
+  { id: 'partidos', nombre: 'Partidos' },
+  { id: 'plantel', nombre: 'Plantel' },
+  { id: 'cuentas', nombre: 'Cuentas' },
+]
+
+export function SeccionPendientes({ pendientes, cargando }: { pendientes: Pendientes; cargando: boolean }) {
+  const [filtro, setFiltro] = useState<Filtro>('todos')
+  const ve = (f: Filtro) => filtro === 'todos' || filtro === f
+  const partidos = ve('partidos') ? pendientes.partidos : []
+  const plantel = ve('plantel') ? pendientes.plantel : []
+  const cuentas = ve('cuentas') ? pendientes.cuentas : []
+  const nada = !partidos.length && !plantel.length && !cuentas.length
   return (
     <>
-      {nada && <p className="vacio">No hay nada pendiente. Aquí aparecen las cuentas nuevas de delegados, las altas y bajas de jugadores y las capturas por revisar.</p>}
-      {pendientes.porRevisar.length > 0 && (
-        <section className="bloque">
-          <h2 className="titulo-seccion">
-            Capturas por revisar <small>publica el resultado cuando estén bien</small>
-          </h2>
-          <div className="lista-admin">
-            {pendientes.porRevisar.map((p) => (
-              <RevisionPartido key={p.id} partido={p} capturas={pendientes.capturasDe(p)} vivo={pendientes.vivoDe(p)} />
-            ))}
-          </div>
-        </section>
-      )}
-      {pendientes.vencidos.length > 0 && (
-        <section className="bloque">
-          <h2 className="titulo-seccion">
-            Plazo de captura vencido <small>{torneo.plazoCapturaHoras ?? 24} horas después del partido</small>
-          </h2>
-          <div className="lista-admin">
-            {pendientes.vencidos.map((p) => (
-              <AlertaPlazo key={p.id} partido={p} capturas={pendientes.capturasDe(p)} />
-            ))}
-          </div>
-        </section>
-      )}
-      {pendientes.altas.length > 0 && <SolicitudesJugadores solicitudes={pendientes.altas} />}
-      {pendientes.cuentas.length > 0 && (
-        <section className="bloque">
-          <h2 className="titulo-seccion">Cuentas nuevas de delegados</h2>
-          <div className="lista-admin">
-            {pendientes.cuentas.map((u) => (
-              <CuentaPendiente key={u.uid} usuario={u} />
-            ))}
-          </div>
-        </section>
-      )}
-      <Delegados usuarios={pendientes.usuarios} />
+      <LineaTorneo />
+      <h2 className="adm-titulo">
+        Pendientes <span className="adm-cuantos">{pendientes.total}</span>
+      </h2>
+      <Filtros etiqueta="Tipo de pendiente" opciones={FILTROS} valor={filtro} onCambiar={setFiltro} />
+      <div className="adm-lista">
+        {partidos.map((p) => (
+          <TarjetaPendiente key={p.partido.id} dato={p} />
+        ))}
+        {/* Siempre montado: si la solicitud abierta se resuelve en otra sesión, la hoja se queda y lo dice. */}
+        <SolicitudesPlantel solicitudes={plantel} />
+        {cuentas.map((u) => (
+          <TarjetaCuenta key={u.uid} usuario={u} />
+        ))}
+        {nada && <p className="adm-vacio">{cargando ? 'Cargando pendientes…' : 'Sin pendientes en esta vista.'}</p>}
+        {partidos.length > 0 && <p className="adm-nota">Cada partido cuenta una sola vez, aunque falte una captura.</p>}
+        {filtro === 'cuentas' ? (
+          <Delegados />
+        ) : (
+          filtro === 'todos' && (
+            <button type="button" className="adm-suave" onClick={() => setFiltro('cuentas')}>
+              Delegados y accesos
+            </button>
+          )
+        )}
+      </div>
     </>
   )
 }
 
-function RevisionPartido({ partido, capturas, vivo }: { partido: Partido; capturas: Captura[]; vivo?: EnVivo }) {
-  const { equipo } = useTorneo()
-  const [revisando, setRevisando] = useState(false)
-  if (revisando) {
-    return (
-      <CapturaResultado
-        partido={partido}
-        eventosIniciales={eventosParaRevision(partido, capturas, vivo)}
-        capturas={capturas}
-        vivo={vivo}
-        onListo={() => setRevisando(false)}
-      />
-    )
-  }
+function TarjetaPendiente({ dato: { partido, capturas, vivo, faltan, vencido } }: { dato: PartidoPendiente }) {
+  const { torneo, equipo } = useTorneo()
+  const { abrir } = useAdmin()
+  const [sancionando, setSancionando] = useState<string | null>(null)
+  const m = vivo && marcadorEnVivo(vivo)
+  const sancionado = (id: string) => torneo.sanciones.some((s) => s.equipoId === id && s.descripcion === motivoTardanza(partido))
   return (
-    <div className="tarjeta tarjeta-partido-admin">
-      <div className="partido-meta">
-        <span className="partido-cuando">
+    <article className="adm-tarjeta">
+      <div className="adm-meta">
+        <span>
           {etiquetaPartido(partido)} · {fechaCorta(partido.fecha)}
         </span>
+        {vencido ? <Etiqueta tono="vencido">Plazo vencido</Etiqueta> : <Etiqueta tono="revisar">{vivo ? 'Final · por confirmar' : 'Por revisar'}</Etiqueta>}
       </div>
-      {[partido.localId, partido.visitanteId].map((id) => {
-        const captura = capturas.find((c) => c.equipoId === id)
-        return (
-          <span key={id} className="fila-equipo">
-            <Escudo equipo={equipo(id)} />
-            <span className="fila-nombre">{equipo(id).nombre}</span>
-            <span className={captura ? 'estado-captura listo' : 'estado-captura'}>
-              {captura
-                ? `${captura.eventos.filter((e) => e.tipo === 'gol').length} goles capturados`
-                : vivo
-                  ? (() => {
-                      const n = id === vivo.localId ? marcadorEnVivo(vivo).local : marcadorEnVivo(vivo).visitante
-                      return n === 1 ? '1 gol en vivo' : `${n} goles en vivo`
-                    })()
-                  : 'Sin captura'}
-            </span>
-          </span>
-        )
-      })}
-      <div className="acciones">
-        <button type="button" className="boton boton-chico" onClick={() => setRevisando(true)}>
-          Revisar y publicar
-        </button>
+      <div className="adm-separados">
+        {[partido.localId, partido.visitanteId].map((id) => {
+          const captura = capturas.find((c) => c.equipoId === id)
+          const goles = captura ? captura.eventos.filter((e) => e.tipo === 'gol' && e.equipoId === id).length : m ? (id === vivo.localId ? m.local : m.visitante) : 0
+          return (
+            <FilaEquipo
+              key={id}
+              id={id}
+              tono={captura ? 'bien' : 'falta'}
+              detalle={captura ? cuantos(goles, 'gol capturado', 'goles capturados') : m ? `${cuantos(goles, 'gol', 'goles')} en vivo · Falta su captura` : 'Falta su captura'}
+            />
+          )
+        })}
       </div>
-    </div>
+      <button type="button" className="adm-dorado" onClick={() => abrir({ partidoId: partido.id, que: 'revision' })}>
+        {capturas.length || vivo ? 'Revisar resultado' : 'Capturar resultado'} <span aria-hidden="true">→</span>
+      </button>
+      {vencido &&
+        faltan.map((id) =>
+          sancionado(id) ? (
+            <p key={id} className="adm-nota">
+              Sanción registrada a {equipo(id).nombre}.
+            </p>
+          ) : (
+            <button key={id} type="button" className="adm-plano" onClick={() => setSancionando(id)}>
+              Registrar sanción a {equipo(id).nombre}
+            </button>
+          ),
+        )}
+      {sancionando && <HojaSancionTardanza partido={partido} equipoId={sancionando} onCerrar={() => setSancionando(null)} />}
+    </article>
   )
 }
 
-function AlertaPlazo({ partido, capturas }: { partido: Partido; capturas: Captura[] }) {
-  const { torneo, equipo } = useTorneo()
-  const faltan = [partido.localId, partido.visitanteId].filter((id) => !capturas.some((c) => c.equipoId === id))
-  const [sancionando, setSancionando] = useState<string | null>(null)
-  const [descripcion, setDescripcion] = useState('')
-  const { guardar, guardando, aviso } = useGuardado()
+const motivoTardanza = (p: Partido) => `Captura tardía: ${etiquetaPartido(p)}`
 
-  async function sancionar() {
-    if (!sancionando || !descripcion.trim()) return
-    const ok = await guardar(
-      () =>
-        modificarTorneo(torneo.id, (t) => ({
-          sanciones: [...t.sanciones, { equipoId: sancionando, descripcion: descripcion.trim(), fecha: new Date().toISOString().slice(0, 10) }],
-        })),
-      'Sanción registrada; se ve en Estadísticas',
-    )
-    if (ok) setSancionando(null)
+/**
+ * Agrega la sanción si no se guardó ya: si se perdió la respuesta y se repite el envío, no queda dos veces.
+ * `habia` es cuántas iguales existían al abrir el formulario.
+ */
+export function agregarSancion(t: Torneo, sancion: Sancion, habia: number): Pick<Torneo, 'sanciones'> {
+  return { sanciones: sancionesIguales(t, sancion) > habia ? t.sanciones : [...t.sanciones, sancion] }
+}
+
+export const sancionesIguales = (t: Torneo, sancion: Sancion) => t.sanciones.filter((s) => huella(s) === huella(sancion)).length
+
+function HojaSancionTardanza({ partido, equipoId, onCerrar }: { partido: Partido; equipoId: string; onCerrar: () => void }) {
+  const { torneo, equipo } = useTorneo()
+  const { avisar } = useAdmin()
+  const [descripcion, setDescripcion] = useState(motivoTardanza(partido))
+  const [alAbrir] = useState(torneo)
+
+  async function registrar() {
+    if (!descripcion.trim()) throw new ErrorValidacion('Escribe la descripción de la sanción.')
+    const sancion = { equipoId, descripcion: descripcion.trim(), fecha: hoyLocal() }
+    await modificarTorneo(torneo.id, (t) => agregarSancion(t, sancion, sancionesIguales(alAbrir, sancion)))
+    avisar('Sanción registrada; se ve en Estadísticas')
   }
 
   return (
-    <div className="tarjeta tarjeta-partido-admin">
-      <div className="partido-meta">
-        <span className="partido-cuando">
-          {etiquetaPartido(partido)} · {fechaCorta(partido.fecha)} · {equipo(partido.localId).nombre} vs {equipo(partido.visitanteId).nombre}
-        </span>
-        <span className="insignia insignia-aplazado">Plazo vencido</span>
-      </div>
-      {faltan.map((id) => (
-        <div key={id} className="fila-admin">
-          <Escudo equipo={equipo(id)} chico />
-          <span className="fila-admin-texto">
-            <strong>{equipo(id).nombre}</strong>
-            <span>No ha capturado</span>
-          </span>
-          <button
-            type="button"
-            className="boton-enlace"
-            onClick={() => {
-              setSancionando(id)
-              setDescripcion(`Captura tardía: ${etiquetaPartido(partido)}`)
-            }}
-          >
-            Registrar sanción
-          </button>
-        </div>
-      ))}
-      {sancionando && (
-        <div className="campos">
-          <label className="campo">
-            <span>Sanción para {equipo(sancionando).nombre} (opcional; no cambia la tabla)</span>
-            <input value={descripcion} onChange={(e) => setDescripcion(e.target.value)} maxLength={120} />
-          </label>
-          <div className="acciones">
-            <button type="button" className="boton boton-chico" onClick={sancionar} disabled={guardando}>
-              Registrar
-            </button>
-            <button type="button" className="boton boton-chico boton-secundario" onClick={() => setSancionando(null)}>
-              Cancelar
-            </button>
-          </div>
-        </div>
-      )}
-      {aviso}
-      <p className="nota">Puedes capturar el resultado tú mismo en “Partidos”.</p>
-    </div>
+    <HojaForm titulo="Registrar sanción" guardar="Registrar sanción" onEnviar={registrar} onCerrar={onCerrar}>
+      <FilaEquipo id={equipoId} detalle={etiquetaPartido(partido)} />
+      <p className="adm-alerta">
+        El plazo de {torneo.plazoCapturaHoras ?? PLAZO_CAPTURA_HORAS} horas venció. La sanción es opcional y no cambia la tabla de posiciones.
+      </p>
+      <label className="hoja-campo">
+        <span>Sanción para {equipo(equipoId).nombre}</span>
+        <input value={descripcion} onChange={(e) => setDescripcion(e.target.value)} maxLength={120} />
+      </label>
+    </HojaForm>
   )
 }
 
@@ -238,165 +199,297 @@ export function aplicarSolicitudes(t: Torneo, solicitudes: Solicitud[]) {
   return { jugadores }
 }
 
-function SolicitudesJugadores({ solicitudes }: { solicitudes: Solicitud[] }) {
-  const { torneo, equipo, jugador } = useTorneo()
-  const { guardar, guardando, aviso } = useGuardado()
+/** Por qué no se puede aprobar, o undefined. */
+function impedimento(t: Torneo, s: Solicitud): string | undefined {
+  try {
+    aplicarSolicitudes(t, [s])
+  } catch (e) {
+    return (e as Error).message
+  }
+}
+
+function useDatosSolicitud() {
+  const { torneo, jugador } = useTorneo()
+  return (s: Solicitud) => {
+    const j = s.jugadorId ? jugador(s.jugadorId) : undefined
+    const repetido = s.tipo === 'alta' && s.datos?.numero !== undefined && torneo.jugadores.find((x) => x.equipoId === s.equipoId && x.numero === s.datos!.numero)
+    return {
+      nombre: s.tipo === 'alta' ? (s.datos?.nombre ?? 'Jugador') : (j?.nombre ?? 'Jugador que ya no está en el plantel'),
+      ficha: s.tipo === 'alta' ? (s.datos?.numero ?? '+') : '−',
+      detalle:
+        s.tipo === 'alta'
+          ? ['Alta', s.datos?.posicion && POSICIONES[s.datos.posicion], textoEdad(s.datos?.menor)].filter(Boolean).join(' · ')
+          : 'Baja',
+      aviso: repetido ? `El dorsal ${s.datos!.numero} ya lo tiene ${repetido.nombre}. Puedes aprobarla y cambiarlo después en Equipos.` : undefined,
+    }
+  }
+}
+
+function SolicitudesPlantel({ solicitudes }: { solicitudes: Solicitud[] }) {
+  const { equipo } = useTorneo()
+  const datos = useDatosSolicitud()
+  const [abierta, setAbierta] = useState<Solicitud | null>(null)
+  const [lote, setLote] = useState<Solicitud[] | null>(null)
   const porEquipo = new Map<string, Solicitud[]>()
   for (const s of solicitudes) porEquipo.set(s.equipoId, [...(porEquipo.get(s.equipoId) ?? []), s])
-
-  async function aprobar(lista: Solicitud[]) {
-    await guardar(
-      () => aprobarSolicitudes(torneo.id, lista, aplicarSolicitudes),
-      lista.length === 1 ? 'Solicitud aprobada' : `${lista.length} solicitudes aprobadas`,
-    )
-  }
-
   return (
-    <section className="bloque">
-      <h2 className="titulo-seccion">
-        Altas y bajas de jugadores <small>pedidas por los delegados</small>
-      </h2>
-      {aviso}
+    <>
       {[...porEquipo].map(([equipoId, lista]) => (
-        <div key={equipoId} className="tarjeta tarjeta-equipo">
-          <div className="fila-admin">
-            <Escudo equipo={equipo(equipoId)} />
-            <span className="fila-admin-texto">
-              <strong>{equipo(equipoId).nombre}</strong>
-              <span>{lista.length === 1 ? '1 solicitud' : `${lista.length} solicitudes`}</span>
-            </span>
-            <button type="button" className="boton boton-chico" onClick={() => aprobar(lista)} disabled={guardando}>
-              Aprobar todas
-            </button>
+        <article key={equipoId} className="adm-tarjeta">
+          <div className="adm-fila">
+            <span className="adm-ceja">Plantel · {equipo(equipoId)?.nombre ?? 'Equipo que ya no está'}</span>
           </div>
-          <ul className="lista-jugadores">
-            {lista.map((s) => (
-              <li key={s.id}>
-                <div className="fila-jugador">
-                  <span className="numero">{s.tipo === 'alta' ? (s.datos?.numero ?? '+') : '−'}</span>
-                  <span className="fila-jugador-nombre">
-                    {s.tipo === 'alta' ? s.datos?.nombre : (jugador(s.jugadorId ?? '')?.nombre ?? 'Jugador')}
-                    <span className="fila-jugador-posicion">
-                      {s.tipo === 'alta'
-                        ? ['Alta', s.datos?.posicion && POSICIONES[s.datos.posicion], textoEdad(s.datos?.menor)].filter(Boolean).join(' · ')
-                        : 'Baja'}
-                    </span>
-                  </span>
-                  <button type="button" className="boton-enlace" onClick={() => aprobar([s])} disabled={guardando}>
-                    Aprobar
-                  </button>
-                  <button
-                    type="button"
-                    className="boton-enlace boton-peligro-texto"
-                    onClick={() => guardar(() => rechazarSolicitud(s.id), 'Solicitud rechazada')}
-                    disabled={guardando}
-                  >
-                    Rechazar
+          <div className="adm-separados">
+            {lista.map((s) => {
+              const d = datos(s)
+              return (
+                <div key={s.id} className="adm-equipo">
+                  <span className="escudo adm-ficha">{d.ficha}</span>
+                  <div>
+                    <strong>{d.nombre}</strong>
+                    <small>{d.detalle}</small>
+                  </div>
+                  <button type="button" className="adm-suave" aria-label={`Revisar ${s.tipo} de ${d.nombre}`} onClick={() => setAbierta(s)}>
+                    Revisar
                   </button>
                 </div>
-              </li>
-            ))}
-          </ul>
-        </div>
+              )
+            })}
+          </div>
+          {lista.length > 1 && (
+            <button type="button" className="adm-dorado" onClick={() => setLote(lista)}>
+              Aprobar todas
+            </button>
+          )}
+        </article>
       ))}
-    </section>
+      {abierta && <HojaSolicitud solicitud={abierta} vigente={solicitudes.some((s) => s.id === abierta.id)} onCerrar={() => setAbierta(null)} />}
+      {lote && <HojaLote solicitudes={lote} vigentes={solicitudes} onCerrar={() => setLote(null)} />}
+    </>
   )
 }
 
-function CuentaPendiente({ usuario }: { usuario: Usuario }) {
+function HojaSolicitud({ solicitud: s, vigente, onCerrar }: { solicitud: Solicitud; vigente: boolean; onCerrar: () => void }) {
   const { torneo } = useTorneo()
-  const equipos = [...torneo.equipos].sort((a, b) => a.nombre.localeCompare(b.nombre))
-  const sugerido = equipos.find((e) => e.nombre === usuario.equipoSolicitado)?.id ?? ''
-  const [equipoId, setEquipoId] = useState(sugerido)
-  const { guardar, fallar, guardando, aviso } = useGuardado()
+  const { avisar } = useAdmin()
+  const [rechazando, setRechazando] = useState(false)
+  const d = useDatosSolicitud()(s)
+  const problema = impedimento(torneo, s)
+  const alta = s.tipo === 'alta'
+  const resuelta = !vigente && 'Esta solicitud ya se resolvió o se retiró.'
+  if (rechazando)
+    return (
+      <Confirmar
+        key="rechazar"
+        titulo="¿Rechazar la solicitud?"
+        confirmar="Rechazar"
+        destructiva
+        bloqueo={resuelta}
+        onConfirmar={async () => {
+          await rechazarSolicitud(s.id)
+          avisar('Solicitud rechazada')
+        }}
+        onCerrar={onCerrar}
+      >
+        <p>
+          {d.nombre}: {alta ? 'no se agrega al plantel' : 'sigue en el plantel'}. El delegado verá la solicitud como rechazada.
+        </p>
+      </Confirmar>
+    )
+  return (
+    <Confirmar
+      key="aprobar"
+      titulo={alta ? 'Alta de jugador' : 'Baja de jugador'}
+      confirmar={alta ? 'Aprobar alta' : 'Aprobar baja'}
+      destructiva={!alta}
+      bloqueo={resuelta || problema}
+      otra={{ texto: 'Rechazar solicitud', alTocar: () => setRechazando(true) }}
+      onConfirmar={async () => {
+        await aprobarSolicitudes(torneo.id, [s], aplicarSolicitudes)
+        avisar('Solicitud aprobada')
+      }}
+      onCerrar={onCerrar}
+    >
+      <FilaEquipo id={s.equipoId} />
+      <p>
+        <strong>{d.nombre}</strong>
+        <br />
+        {[alta && s.datos?.numero !== undefined && `Dorsal ${s.datos.numero}`, d.detalle].filter(Boolean).join(' · ')}
+      </p>
+      {d.aviso && <p className="adm-alerta">{d.aviso}</p>}
+      <p>{alta ? 'Al aprobarla, el jugador queda inscrito en el plantel.' : 'Al aprobarla, el jugador sale del plantel.'}</p>
+    </Confirmar>
+  )
+}
 
-  function asignar() {
-    const eq = equipos.find((e) => e.id === equipoId)
-    if (!eq) return fallar('Elige el equipo.')
-    guardar(() => asignarEquipo(usuario.uid, eq.id, eq.nombre), `${usuario.nombre ?? usuario.correo} ya es delegado de ${eq.nombre}`)
-  }
+/** Solo se aprueban las marcadas. */
+function HojaLote({ solicitudes, vigentes, onCerrar }: { solicitudes: Solicitud[]; vigentes: Solicitud[]; onCerrar: () => void }) {
+  const { torneo, equipo } = useTorneo()
+  const { avisar } = useAdmin()
+  const datos = useDatosSolicitud()
+  const [quitadas, setQuitadas] = useState<Set<string>>(() => new Set(solicitudes.filter((s) => impedimento(torneo, s)).map((s) => s.id)))
+  const elegidas = solicitudes.filter((s) => !quitadas.has(s.id))
+  return (
+    <HojaForm
+      titulo={`Solicitudes de ${equipo(solicitudes[0].equipoId)?.nombre ?? 'un equipo'}`}
+      guardar={`Aprobar ${elegidas.length}`}
+      bloqueo={
+        !elegidas.length
+          ? 'Marca al menos una solicitud.'
+          : elegidas.some((s) => !vigentes.some((v) => v.id === s.id)) && 'Alguna de las marcadas ya se resolvió o se retiró. Desmárcala o cierra y revisa la lista.'
+      }
+      onEnviar={async () => {
+        await aprobarSolicitudes(torneo.id, elegidas, aplicarSolicitudes)
+        avisar(elegidas.length === 1 ? 'Solicitud aprobada' : `${elegidas.length} solicitudes aprobadas`)
+      }}
+      onCerrar={onCerrar}
+    >
+      <p>Se aprueban solo las marcadas; las demás siguen pendientes.</p>
+      {solicitudes.map((s) => {
+        const d = datos(s)
+        const problema = impedimento(torneo, s)
+        return (
+          <div key={s.id} className="adm-previa-fila">
+            <label className="hoja-casilla">
+              <input
+                type="checkbox"
+                checked={!quitadas.has(s.id)}
+                onChange={(e) => {
+                  const nuevas = new Set(quitadas)
+                  if (e.target.checked) nuevas.delete(s.id)
+                  else nuevas.add(s.id)
+                  setQuitadas(nuevas)
+                }}
+              />
+              <span>
+                {d.nombre} · {d.detalle}
+              </span>
+            </label>
+            {(problema || d.aviso) && <p className={problema ? 'adm-problema' : 'adm-alerta'}>{problema ?? d.aviso}</p>}
+          </div>
+        )
+      })}
+    </HojaForm>
+  )
+}
+
+const nombreDe = (u: Usuario) => u.nombre || u.correo || 'Sin nombre'
+
+function TarjetaCuenta({ usuario }: { usuario: Usuario }) {
+  const { torneo, equipo } = useTorneo()
+  const { avisar } = useAdmin()
+  const [hoja, setHoja] = useState<'revisar' | 'rechazar' | null>(null)
+  const [equipoId, setEquipoId] = useState(() => torneo.equipos.find((e) => e.nombre === usuario.equipoSolicitado)?.id ?? '')
 
   return (
-    <div className="tarjeta formulario">
-      <div className="fila-admin-texto">
-        <strong>{usuario.nombre ?? 'Sin nombre'}</strong>
-        <span>
-          {usuario.correo} · pidió {usuario.equipoSolicitado || 'sin equipo'}
+    <article className="adm-tarjeta">
+      <span className="adm-ceja">Cuenta de delegado</span>
+      <div className="adm-equipo">
+        <span className="escudo adm-ficha" aria-hidden="true">
+          {iniciales(nombreDe(usuario))}
         </span>
-      </div>
-      <label className="campo">
-        <span>Equipo que representa</span>
-        <select value={equipoId} onChange={(e) => setEquipoId(e.target.value)}>
-          <option value="">Elige el equipo</option>
-          {equipos.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.nombre}
-            </option>
-          ))}
-        </select>
-      </label>
-      {aviso}
-      <div className="acciones">
-        <button type="button" className="boton boton-chico" onClick={asignar} disabled={guardando}>
-          Dar acceso
+        <div>
+          <strong>{nombreDe(usuario)}</strong>
+          <small>{usuario.equipoSolicitado ? `Solicita representar a ${usuario.equipoSolicitado}` : 'No indicó equipo'}</small>
+        </div>
+        <button type="button" className="adm-suave" aria-label={`Revisar cuenta de ${nombreDe(usuario)}`} onClick={() => setHoja('revisar')}>
+          Revisar
         </button>
-        <button
-          type="button"
-          className="boton boton-chico boton-peligro-texto"
-          onClick={() => {
-            if (window.confirm(`¿Rechazar la cuenta de ${usuario.correo}?`)) guardar(() => rechazarCuenta(usuario.uid), 'Cuenta rechazada')
+      </div>
+      {hoja === 'revisar' && (
+        <HojaForm
+          titulo="Cuenta de delegado"
+          guardar="Dar acceso"
+          onEnviar={async () => {
+            if (!equipoId) throw new ErrorValidacion('Elige el equipo.')
+            await asignarEquipo(usuario.uid, equipoId, equipo(equipoId).nombre)
+            avisar(`${nombreDe(usuario)} ya es delegado de ${equipo(equipoId).nombre}`)
           }}
-          disabled={guardando}
+          onCerrar={() => setHoja(null)}
+          pie={
+            <button type="button" className="hoja-quitar" onClick={() => setHoja('rechazar')}>
+              Rechazar cuenta
+            </button>
+          }
         >
-          Rechazar
-        </button>
-      </div>
-    </div>
+          <p>
+            <strong>{nombreDe(usuario)}</strong>
+            <br />
+            {usuario.correo} · pidió {usuario.equipoSolicitado || 'sin equipo'}
+          </p>
+          <label className="hoja-campo">
+            <span>Equipo que representa</span>
+            <select value={equipoId} onChange={(e) => setEquipoId(e.target.value)}>
+              <option value="">Elige el equipo</option>
+              <OpcionesEquipo />
+            </select>
+          </label>
+        </HojaForm>
+      )}
+      {hoja === 'rechazar' && (
+        <Confirmar
+          titulo="¿Rechazar la cuenta?"
+          confirmar="Rechazar cuenta"
+          destructiva
+          onConfirmar={async () => {
+            await rechazarCuenta(usuario.uid)
+            avisar('Cuenta rechazada')
+          }}
+          onCerrar={() => setHoja(null)}
+        >
+          <p>{usuario.correo ?? nombreDe(usuario)} no tendrá acceso y su solicitud se borra.</p>
+        </Confirmar>
+      )}
+    </article>
   )
 }
 
-function Delegados({ usuarios }: { usuarios: Usuario[] }) {
+function Delegados() {
   const { torneo } = useTorneo()
-  const { guardar, aviso } = useGuardado()
-  const delegados = usuarios.filter((u) => u.rol === 'delegado').sort((a, b) => (a.equipoNombre ?? '').localeCompare(b.equipoNombre ?? ''))
+  const { usuarios, avisar } = useAdmin()
+  const [quitando, setQuitando] = useState<Usuario | null>(null)
+  const delegados = (usuarios.datos ?? []).filter((u) => u.rol === 'delegado').sort((a, b) => (a.equipoNombre ?? '').localeCompare(b.equipoNombre ?? ''))
   const sinDelegado = torneo.equipos.filter((e) => !delegados.some((d) => d.equipoId === e.id))
   return (
-    <section className="bloque">
-      <h2 className="titulo-seccion">
-        Delegados <small>{delegados.length} de {torneo.equipos.length} equipos</small>
-      </h2>
-      {aviso}
+    <section className="adm-bloque">
+      <h3 className="adm-subtitulo">
+        Delegados · {torneo.equipos.length - sinDelegado.length} de {cuantos(torneo.equipos.length, 'equipo')}
+      </h3>
       {delegados.length ? (
-        <div className="tarjeta">
-          <ul className="ranking">
+        <div className="adm-tarjeta">
+          <div className="adm-separados">
             {delegados.map((d) => (
-              <li key={d.uid}>
-                <span />
-                <span />
-                <span className="ranking-quien">
+              <div key={d.uid} className="adm-equipo">
+                <div>
                   <strong>{d.equipoNombre}</strong>
-                  <span>
-                    {d.nombre} · {d.correo}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className="boton-enlace boton-peligro-texto"
-                  onClick={() => {
-                    if (window.confirm(`¿Quitarle el acceso a ${d.nombre ?? d.correo}?`)) guardar(() => quitarAcceso(d.uid), 'Acceso quitado')
-                  }}
-                >
+                  <small>{[d.nombre, d.correo].filter(Boolean).join(' · ')}</small>
+                </div>
+                <button type="button" className="adm-plano adm-peligro" aria-label={`Quitar acceso a ${nombreDe(d)}`} onClick={() => setQuitando(d)}>
                   Quitar acceso
                 </button>
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
         </div>
       ) : (
-        <p className="vacio">Todavía no hay delegados. Cada uno se registra en esta misma página con “Soy delegado: crear cuenta”.</p>
+        <p className="adm-vacio">Todavía no hay delegados. Cada uno se registra en esta misma página con “Soy delegado: crear cuenta”.</p>
       )}
-      {delegados.length > 0 && sinDelegado.length > 0 && (
-        <p className="nota">Sin delegado: {sinDelegado.map((e) => e.nombre).join(', ')}.</p>
+      {delegados.length > 0 && sinDelegado.length > 0 && <p className="adm-nota">Sin delegado: {sinDelegado.map((e) => e.nombre).join(', ')}.</p>}
+      {quitando && (
+        <Confirmar
+          titulo="¿Quitar el acceso?"
+          confirmar="Quitar acceso"
+          destructiva
+          onConfirmar={async () => {
+            await quitarAcceso(quitando.uid)
+            avisar('Acceso quitado')
+          }}
+          onCerrar={() => setQuitando(null)}
+        >
+          <p>
+            {nombreDe(quitando)} dejará de ver y capturar los partidos de {quitando.equipoNombre}. Lo que ya envió se conserva y la cuenta vuelve a Pendientes.
+          </p>
+        </Confirmar>
       )}
     </section>
   )

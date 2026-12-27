@@ -8,7 +8,6 @@ import {
   runTransaction,
   serverTimestamp,
   where,
-  writeBatch,
   type DocumentData,
   type DocumentSnapshot,
   type Transaction,
@@ -21,6 +20,7 @@ import { aEnVivo, idEnVivo, type EnVivo } from './envivo'
 import { db } from './firebase'
 import { etiquetaPartido, huella, nombreTorneo } from './formato'
 import { estaPublicado } from './partidos'
+import { escribir } from './escritura'
 import { aPrivado, faltaSeparar, separar, unir } from './privados'
 
 const TORNEOS = 'torneos'
@@ -192,10 +192,16 @@ function sinSuspensionesDeBorrados(antes: Torneo, nuevo: Torneo): Torneo {
 
 /**
  * Lee la versión más reciente del torneo, le aplica el cambio y la guarda en una transacción, para no pisar otros cambios.
- * `ademas` escribe otros documentos en la misma transacción.
+ * `ademas` escribe otros documentos en la misma transacción y `antesDe` lee los que hagan falta para decidir el cambio.
  */
-export async function modificarTorneo(id: string, cambio: (t: Torneo) => Partial<DatosTorneo>, ademas?: (tx: Transaction) => void): Promise<void> {
+export async function modificarTorneo(
+  id: string,
+  cambio: (t: Torneo) => Partial<DatosTorneo>,
+  ademas?: (tx: Transaction) => void,
+  antesDe?: (tx: Transaction) => Promise<void>,
+): Promise<void> {
   await runTransaction(base(), async (tx) => {
+    await antesDe?.(tx)
     const leido = await leerExistente(tx, id)
     const antes = leido.torneo
     const nuevo = cambio(antes)
@@ -352,7 +358,7 @@ export async function aprobarSolicitudes(torneoId: string, solicitudes: Solicitu
 }
 
 export async function borrarTorneo(id: string): Promise<void> {
-  const lote = writeBatch(base())
-  for (const coleccion of [TORNEOS, PRIVADOS]) lote.delete(doc(base(), coleccion, id))
-  await lote.commit()
+  await escribir((tx) => {
+    for (const coleccion of [TORNEOS, PRIVADOS]) tx.delete(doc(base(), coleccion, id))
+  })
 }

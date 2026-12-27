@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type DocumentData, type Transaction } from 'firebase/firestore'
+import { collection, doc, onSnapshot, query, serverTimestamp, where, type DocumentData, type Transaction } from 'firebase/firestore'
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ErrorValidacion } from '../admin/useGuardado'
 import type { Evento, Partido } from '../types'
@@ -16,6 +16,8 @@ export type EstadoEnVivo = 'primer' | 'medio' | 'segundo' | 'final'
 export interface GolEnVivo {
   jugadorId?: string
   asistenciaId?: string
+  /** Lo lleva el gol que suma el administrador, para deshacer justo ese. Editarlo se lo quita. */
+  id?: string
 }
 
 export interface EnVivo {
@@ -139,34 +141,15 @@ const recienIniciado = (torneoId: string, p: Partido) => ({
   actualizadoEn: serverTimestamp(),
 })
 
-export async function iniciarPartido(torneoId: string, p: Partido) {
-  await setDoc(doc(base(), COLECCION, idEnVivo(torneoId, p.id)), recienIniciado(torneoId, p))
-}
-
-export async function cambiarEstado(v: EnVivo, estado: EstadoEnVivo) {
-  await updateDoc(doc(base(), COLECCION, v.id), {
-    estado,
-    ...(estado === 'segundo' && { reanudadoEn: serverTimestamp() }),
-    actualizadoEn: serverTimestamp(),
-  })
-}
-
 const campoDeGoles = (v: EnVivo, equipoId: string) => (equipoId === v.localId ? 'golesLocal' : 'golesVisitante')
 
 /** Firestore no acepta campos undefined dentro de listas. */
 const limpiar = (goles: GolEnVivo[]): GolEnVivo[] =>
-  goles.map((g) => ({ ...(g.jugadorId && { jugadorId: g.jugadorId }), ...(g.asistenciaId && { asistenciaId: g.asistenciaId }) }))
+  goles.map((g) => ({ ...(g.jugadorId && { jugadorId: g.jugadorId }), ...(g.asistenciaId && { asistenciaId: g.asistenciaId }), ...(g.id && { id: g.id }) }))
 
-/** Cada delegado escribe solo la lista de goles de su equipo (las reglas lo exigen). */
-export async function guardarGoles(v: EnVivo, equipoId: string, goles: GolEnVivo[]) {
-  await updateDoc(doc(base(), COLECCION, v.id), {
-    [campoDeGoles(v, equipoId)]: limpiar(goles),
-    actualizadoEn: serverTimestamp(),
-  })
-}
-
-// ---------- Panel del delegado ----------
+// ---------- Cambios al marcador ----------
 // Parten de lo que hay en el servidor, no de lo que se ve en pantalla, y solo terminan bien si el servidor confirma.
+// El delegado no puede tocar un marcador terminado (tampoco lo dejan las reglas); el administrador sí lo corrige y lo reabre.
 
 /** Las reglas admiten 30 goles por equipo. */
 const MAXIMO_GOLES = 30
@@ -176,33 +159,48 @@ export type CambioDeGoles =
   /** `visto` es la lista propia que tenía el delegado al abrir el gol `i`. */
   | { tipo: 'cambiar'; i: number; visto: GolEnVivo[]; gol: GolEnVivo }
   | { tipo: 'quitar'; i: number; visto: GolEnVivo[] }
+  /** Quita el gol que se sumó con ese `id`, esté donde esté; ni el lugar ni el contenido prueban que sea el mismo. */
+  | { tipo: 'deshacer'; id: string }
+
+/** El gol que se quería deshacer ya no se puede reconocer, o hay más de uno que podría ser: no se quita nada. */
+export class GolIrreconocible extends ErrorValidacion {}
 
 /** Aplica un solo cambio a los goles del equipo; falla si el gol que se quiere tocar ya no es el que se vio. */
 export function aplicarCambio(goles: GolEnVivo[], cambio: CambioDeGoles): GolEnVivo[] {
   if (cambio.tipo === 'sumar') {
     if (goles.length >= MAXIMO_GOLES) throw new ErrorValidacion(`El marcador en vivo admite hasta ${MAXIMO_GOLES} goles por equipo.`)
+    // Dos goles con la misma referencia no se podrían distinguir al deshacer.
+    if (cambio.gol.id && goles.some((g) => g.id === cambio.gol.id)) throw new ErrorValidacion('Ese gol ya estaba en el marcador. No se sumó otro; revisa la lista.')
     return limpiar([...goles, cambio.gol])
+  }
+  if (cambio.tipo === 'deshacer') {
+    // Los goles sin `id` no cuentan: pedir deshacer sin referencia los reconocería a todos.
+    const iguales = cambio.id ? goles.filter((g) => g.id === cambio.id).length : 0
+    if (iguales > 1) throw new GolIrreconocible('Hay más de un gol con la misma referencia y no se sabe cuál es el tuyo. No se quitó ninguno; revisa la lista.')
+    if (!iguales)
+      throw new GolIrreconocible('Ese gol ya no está como lo sumaste: se editó, se quitó o se reinició el marcador. No se quitó ninguno; revisa la lista.')
+    return limpiar(goles.filter((g) => g.id !== cambio.id))
   }
   const { i, visto } = cambio
   // Hasta ese gol la lista debe seguir igual; los goles que se hayan sumado después no estorban.
-  const igual = (a?: GolEnVivo, b?: GolEnVivo) => !!a && !!b && a.jugadorId === b.jugadorId && a.asistenciaId === b.asistenciaId
+  const igual = (a?: GolEnVivo, b?: GolEnVivo) => !!a && !!b && a.jugadorId === b.jugadorId && a.asistenciaId === b.asistenciaId && a.id === b.id
   if (!visto.slice(0, i + 1).every((g, k) => igual(g, goles[k])))
     throw new ErrorValidacion('Ese gol cambió en otro dispositivo. No se guardó; cierra y revisa la lista.')
-  return limpiar(cambio.tipo === 'quitar' ? goles.filter((_, k) => k !== i) : goles.map((g, k) => (k === i ? cambio.gol : g)))
+  return limpiar(cambio.tipo === 'quitar' ? goles.filter((_, k) => k !== i) : goles.map((g, k) => (k === i ? { ...cambio.gol, id: undefined } : g)))
 }
 
 const NEGADO = 'No se aceptó el cambio: el partido ya terminó, el resultado ya se publicó o tu cuenta cambió.'
 
-async function leerAbierto(tx: Transaction, id: string): Promise<EnVivo> {
+async function leerAbierto(tx: Transaction, id: string, comoAdmin = false): Promise<EnVivo> {
   const d = await tx.get(doc(base(), COLECCION, id))
   if (!d.exists()) throw new ErrorValidacion('El marcador en vivo de este partido ya no está abierto.')
   const vivo = aEnVivo(d.id, d.data())
-  if (vivo.estado === 'final') throw new ErrorValidacion('El partido ya se terminó. Solo el administrador puede reabrirlo.')
+  if (vivo.estado === 'final' && !comoAdmin) throw new ErrorValidacion('El partido ya se terminó. Solo el administrador puede reabrirlo.')
   return vivo
 }
 
-/** Como `iniciarPartido`, pero nunca encima de un marcador que ya abrió el otro delegado. */
-export async function iniciarComoDelegado(torneoId: string, p: Partido) {
+/** Abre el marcador, pero nunca encima de uno que ya abrió otra persona. */
+export async function iniciarPartido(torneoId: string, p: Partido) {
   const ref = doc(base(), COLECCION, idEnVivo(torneoId, p.id))
   await escribir(async (tx) => {
     if ((await tx.get(ref)).exists()) throw new ErrorValidacion('El marcador en vivo de este partido ya estaba abierto.')
@@ -210,33 +208,43 @@ export async function iniciarComoDelegado(torneoId: string, p: Partido) {
   }).catch(siSeNiega('No se pudo iniciar: el resultado de este partido ya se publicó o tu cuenta cambió.'))
 }
 
-/** Cambia de periodo solo si el partido sigue como lo vio el delegado; al terminar, también el marcador debe ser el que confirmó. */
-export async function cambiarPeriodo(visto: EnVivo, estado: EstadoEnVivo) {
+export const iniciarComoDelegado = iniciarPartido
+
+/** Cambia de periodo solo si el partido sigue como lo vio quien lo pide; al terminar, también el marcador debe ser el que confirmó. */
+async function pasarA(visto: EnVivo, estado: EstadoEnVivo, comoAdmin: boolean) {
   await escribir(async (tx) => {
-    const vivo = await leerAbierto(tx, visto.id)
-    if (vivo.estado !== visto.estado) throw new ErrorValidacion('El otro delegado ya cambió el periodo. Revisa el marcador.')
+    const vivo = await leerAbierto(tx, visto.id, comoAdmin)
+    if (vivo.estado !== visto.estado) throw new ErrorValidacion(`${comoAdmin ? 'Otra persona' : 'El otro delegado'} ya cambió el periodo. Revisa el marcador.`)
     const [a, b] = [marcadorEnVivo(vivo), marcadorEnVivo(visto)]
     if (estado === 'final' && (a.local !== b.local || a.visitante !== b.visitante))
       throw new ErrorValidacion(`El marcador cambió a ${a.local}-${a.visitante}. Revísalo y confirma otra vez.`)
-    tx.update(doc(base(), COLECCION, visto.id), {
-      estado,
-      ...(estado === 'segundo' && { reanudadoEn: serverTimestamp() }),
-      actualizadoEn: serverTimestamp(),
-    })
+    // Al reabrir, el reloj sigue desde que empezó el segundo tiempo.
+    const reanuda = estado === 'segundo' && !(vivo.estado === 'final' && vivo.reanudadoEn)
+    tx.update(doc(base(), COLECCION, visto.id), { estado, ...(reanuda && { reanudadoEn: serverTimestamp() }), actualizadoEn: serverTimestamp() })
   }).catch(siSeNiega(NEGADO))
 }
 
-export async function cambiarMisGoles(v: EnVivo, equipoId: string, cambio: CambioDeGoles) {
+export const cambiarPeriodo = (visto: EnVivo, estado: EstadoEnVivo) => pasarA(visto, estado, false)
+
+/** Como `cambiarPeriodo`, y además puede reabrir un marcador terminado. */
+export const cambiarEstado = (visto: EnVivo, estado: EstadoEnVivo) => pasarA(visto, estado, true)
+
+async function tocarGoles(v: EnVivo, equipoId: string, cambio: CambioDeGoles, comoAdmin: boolean): Promise<void> {
   const campo = campoDeGoles(v, equipoId)
   await escribir(async (tx) => {
-    const vivo = await leerAbierto(tx, v.id)
+    const vivo = await leerAbierto(tx, v.id, comoAdmin)
     tx.update(doc(base(), COLECCION, v.id), { [campo]: aplicarCambio(vivo[campo], cambio), actualizadoEn: serverTimestamp() })
   }).catch(siSeNiega(NEGADO))
 }
 
+export const cambiarMisGoles = (v: EnVivo, equipoId: string, cambio: CambioDeGoles) => tocarGoles(v, equipoId, cambio, false)
+
+/** El administrador cambia los goles de cualquiera de los dos equipos, también con el partido terminado. */
+export const cambiarGoles = (v: EnVivo, equipoId: string, cambio: CambioDeGoles) => tocarGoles(v, equipoId, cambio, true)
+
 /** Solo el administrador, para descartar un en vivo equivocado. Al publicar el resultado lo borra `publicarResultado`. */
 export async function borrarEnVivo(id: string) {
-  await deleteDoc(doc(base(), COLECCION, id))
+  await escribir((tx) => void tx.delete(doc(base(), COLECCION, id)))
 }
 
 /**

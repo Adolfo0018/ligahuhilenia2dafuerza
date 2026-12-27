@@ -1,5 +1,7 @@
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
+import { doc, onSnapshot, serverTimestamp } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
+import { ErrorValidacion } from '../admin/useGuardado'
+import { escribir } from './escritura'
 import { db, firebaseConfigurado } from './firebase'
 
 /**
@@ -49,7 +51,7 @@ export function seVe(config: ConfigSitio, id: IdParte): boolean {
   return !parte || !('hijos' in parte) || parte.hijos.some((h) => !config.ocultos.includes(h.id))
 }
 
-export type CargaConfig = { estado: 'cargando' } | { estado: 'listo'; config: ConfigSitio }
+export type CargaConfig = { estado: 'cargando' } | { estado: 'listo'; config: ConfigSitio; /** No se pudo leer: `config` muestra todo, no lo guardado. */ error?: true }
 
 /** Configuración en tiempo real. Si no se puede leer, se muestra todo para no dejar el sitio vacío. */
 export function useConfigSitio(): CargaConfig {
@@ -62,13 +64,32 @@ export function useConfigSitio(): CargaConfig {
         const ocultos = d.data()?.ocultos
         setCarga({ estado: 'listo', config: { ocultos: Array.isArray(ocultos) ? ocultos : [] } })
       },
-      () => setCarga({ estado: 'listo', config: VACIA }),
+      () => setCarga({ estado: 'listo', config: VACIA, error: true }),
     )
   }, [])
   return carga
 }
 
-export async function guardarConfigSitio(config: ConfigSitio): Promise<void> {
-  if (!db) throw new Error('Firebase no está configurado (src/lib/firebase.ts)')
-  await setDoc(doc(db, 'configuracion', 'sitio'), { ocultos: config.ocultos, actualizadoEn: serverTimestamp() })
+const algoSeVe = (config: ConfigSitio) => PARTES.some((p) => p.id !== 'acceso' && seVe(config, p.id))
+
+/**
+ * Aplica solo los cambios pedidos (`true` = que se vea) sobre lo que haya guardado en ese momento, para no revertir lo que
+ * otra sesión guardó en otras partes. `confirmada` es como quedaba el sitio al confirmar: si juntar los cambios de dos
+ * sesiones lo deja vacío y nadie lo vio venir, no se guarda.
+ */
+export async function guardarConfigSitio(cambios: Partial<Record<IdParte, boolean>>, confirmada: ConfigSitio): Promise<void> {
+  const ref = doc(db!, 'configuracion', 'sitio')
+  await escribir(async (tx) => {
+    const guardados = (await tx.get(ref)).data()?.ocultos
+    const vigente: ConfigSitio = { ocultos: Array.isArray(guardados) ? guardados : [] }
+    const ocultos = new Set(vigente.ocultos)
+    for (const [id, visible] of Object.entries(cambios) as [IdParte, boolean][]) {
+      if (visible) ocultos.delete(id)
+      else ocultos.add(id)
+    }
+    const nueva: ConfigSitio = { ocultos: [...ocultos] }
+    if (!algoSeVe(nueva) && algoSeVe(vigente) && algoSeVe(confirmada))
+      throw new ErrorValidacion('Otra sesión ocultó más secciones: con tus cambios el sitio quedaría vacío. No se guardó; revisa y confirma otra vez.')
+    tx.set(ref, { ...nueva, actualizadoEn: serverTimestamp() })
+  })
 }

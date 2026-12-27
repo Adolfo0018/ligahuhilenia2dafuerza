@@ -15,7 +15,7 @@ export const SIN_CONFIRMAR = 'Se cortó la conexión y no sabemos si se guardó.
 const pausa = (ms: number) => new Promise((listo) => setTimeout(listo, ms))
 
 /**
- * Escribe directo en el servidor, para el panel del delegado. A diferencia de `setDoc` o `updateDoc`, no deja la operación
+ * Escribe directo en el servidor. A diferencia de `setDoc` o `updateDoc`, no deja la operación
  * en cola ni la muestra como hecha mientras no hay señal: solo termina bien cuando el servidor la confirma.
  * Se repite sola únicamente si el servidor la rechazó porque otra persona escribió al mismo tiempo; si no se sabe
  * qué pasó (se cortó al enviarla) no se repite, porque un gol podría contarse dos veces.
@@ -51,7 +51,7 @@ export async function escribir(operacion: (tx: Transaction) => Promise<void> | v
         await pausa(80 * intento + Math.random() * 120)
         continue
       }
-      if (choque) throw new ErrorValidacion('Otra persona está cambiando este partido. No se guardó; inténtalo de nuevo.')
+      if (choque) throw new ErrorValidacion('Otra persona está guardando al mismo tiempo. No se guardó; inténtalo de nuevo.')
       if (['unavailable', 'deadline-exceeded', 'unknown', 'internal', 'cancelled'].includes(codigo ?? ''))
         throw new ErrorValidacion(enviada ? SIN_CONFIRMAR : SIN_CONEXION)
       throw e

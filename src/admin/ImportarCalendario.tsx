@@ -3,9 +3,9 @@ import { useTorneo } from '../lib/contexto'
 import { useEnVivoTorneo } from '../lib/envivo'
 import { fechaCorta } from '../lib/formato'
 import { importarCalendario, seVanAPublicar } from '../lib/repositorio'
-import type { Captura } from '../types'
 import { COLUMNAS, exportarCalendario, leerCalendario, planear, type TipoCambio } from './calendario'
-import { useGuardado } from './useGuardado'
+import { useAdmin } from './contexto'
+import { cuantos, Etiqueta, HojaForm, type TonoEtiqueta } from './piezas'
 
 const ETIQUETAS: Record<TipoCambio, string> = {
   nuevo: 'Nuevo',
@@ -13,6 +13,8 @@ const ETIQUETAS: Record<TipoCambio, string> = {
   igual: 'Sin cambios',
   error: 'Error',
 }
+
+const TONOS: Record<TipoCambio, TonoEtiqueta | undefined> = { nuevo: 'publicado', actualiza: 'revisar', igual: undefined, error: 'roja' }
 
 const EJEMPLO = `Jornada\tLocal\tVisitante\tFecha\tHora\tCancha\tGoles local\tGoles visitante
 5\tDEPORTIVO HOMUN\tAJAX CUZAMA\t15/11/2026\t12:00\tHomun\t\t
@@ -28,11 +30,12 @@ export function descargarCalendario(nombreTorneo: string, contenido: string) {
   URL.revokeObjectURL(url)
 }
 
-export function ImportarCalendario({ capturas, onListo }: { capturas: Captura[]; onListo: () => void }) {
+export function ImportarCalendario({ onCerrar }: { onCerrar: () => void }) {
   const { torneo, equipo } = useTorneo()
+  const { capturas: consulta, avisar } = useAdmin()
   const vivos = useEnVivoTorneo()
   const [texto, setTexto] = useState('')
-  const { guardar, guardando, aviso } = useGuardado()
+  const capturas = consulta.datos ?? []
   const plan = useMemo(() => (texto.trim() ? planear(torneo, leerCalendario(texto, torneo)) : null), [texto, torneo])
   const cuenta = (tipo: TipoCambio) => plan?.cambios.filter((c) => c.tipo === tipo).length ?? 0
   const porGuardar = cuenta('nuevo') + cuenta('actualiza')
@@ -51,105 +54,84 @@ export function ImportarCalendario({ capturas, onListo }: { capturas: Captura[];
 
   async function aplicar() {
     if (!plan) return
-    const ok = await guardar(
-      () => importarCalendario(torneo.id, { torneo, plan, capturas, vivos }, (t) => planear(t, leerCalendario(texto, t))),
-      `${porGuardar === 1 ? '1 partido guardado' : `${porGuardar} partidos guardados`}`,
-    )
-    if (ok) setTexto('')
+    await importarCalendario(torneo.id, { torneo, plan, capturas, vivos }, (t) => planear(t, leerCalendario(texto, t)))
+    avisar(cuantos(porGuardar, 'partido guardado', 'partidos guardados'))
   }
 
   return (
-    <div className="tarjeta formulario">
-      <h3 className="formulario-titulo">Pegar calendario</h3>
-      <p className="nota">
-        Copia las filas desde Excel o Google Sheets y pégalas aquí. Columnas, en este orden: <strong>{COLUMNAS.join(' · ')}</strong>. Solo
-        jornada, local y visitante son obligatorias; la primera fila puede traer los títulos. Los partidos que ya existen se actualizan
+    <HojaForm
+      titulo="Pegar calendario"
+      guardar={porGuardar ? `Guardar ${cuantos(porGuardar, 'partido')}` : 'Guardar'}
+      bloqueo={
+        // Sin las capturas no se sabe qué envíos se cerrarían al publicar.
+        !consulta.datos ? 'Espera a que carguen las capturas de los delegados.' : plan && !porGuardar ? 'No hay partidos nuevos ni con cambios para guardar.' : !plan && 'Pega las filas para revisarlas antes de guardar.'
+      }
+      sucio={!!texto}
+      onEnviar={aplicar}
+      onCerrar={onCerrar}
+    >
+      <p>
+        Copia las filas desde Excel o Google Sheets y pégalas aquí. Columnas, en este orden: <strong>{COLUMNAS.join(' · ')}</strong>.
+      </p>
+      <p className="adm-nota">
+        Solo jornada, local y visitante son obligatorias; la primera fila puede traer los títulos. Los partidos que ya existen se actualizan
         (fecha, hora, cancha o resultado) y los que no, se crean. Los resultados se cargan sin goleadores.
       </p>
-      <div className="acciones">
-        <button
-          type="button"
-          className="boton boton-chico boton-secundario"
-          onClick={() => descargarCalendario(torneo.nombre, exportarCalendario(torneo))}
-        >
-          Descargar el calendario actual (Excel)
+      <div className="adm-acciones">
+        <button type="button" className="adm-suave" onClick={() => descargarCalendario(torneo.nombre, exportarCalendario(torneo))}>
+          Descargar calendario (Excel)
         </button>
         {!texto && (
-          <button type="button" className="boton-enlace" onClick={() => setTexto(EJEMPLO)}>
+          <button type="button" className="adm-suave" onClick={() => setTexto(EJEMPLO)}>
             Ver un ejemplo
           </button>
         )}
       </div>
-      <label className="campo">
+      <label className="hoja-campo">
         <span>Filas del calendario</span>
-        <textarea rows={8} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={COLUMNAS.join('\t')} spellCheck={false} />
+        <textarea rows={6} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={COLUMNAS.join('\t')} spellCheck={false} />
       </label>
-
       {plan && (
         <>
-          <ul className="resumen">
-            <li>
-              <strong>{cuenta('nuevo')}</strong>nuevos
-            </li>
-            <li>
-              <strong>{cuenta('actualiza')}</strong>con cambios
-            </li>
-            <li>
-              <strong>{cuenta('igual')}</strong>sin cambios
-            </li>
-            <li>
-              <strong>{cuenta('error')}</strong>con error (no se guardan)
-            </li>
-          </ul>
-          <div className="tabla-importar-contenedor">
-            <table className="tabla-importar">
-              <thead>
-                <tr>
-                  <th>Fila</th>
-                  <th>Partido</th>
-                  <th>Qué pasa</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.cambios.map((c) => {
-                  const p = c.partidoId ? plan.partidos.find((x) => x.id === c.partidoId) : undefined
-                  return (
-                    <tr key={c.fila.linea} className={`importar-${c.tipo}`}>
-                      <td>{c.fila.linea}</td>
-                      <td>
-                        <strong>
-                          {c.fila.jornada ? `J${c.fila.jornada} · ` : ''}
-                          {c.fila.localId ? equipo(c.fila.localId).nombre : c.fila.textoLocal || '¿?'} vs{' '}
-                          {c.fila.visitanteId ? equipo(c.fila.visitanteId).nombre : c.fila.textoVisitante || '¿?'}
-                        </strong>
-                        {p && (
-                          <span>
-                            {fechaCorta(p.fecha)}
-                            {p.cancha && ` · ${p.cancha}`}
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`insignia importar-insignia-${c.tipo}`}>{ETIQUETAS[c.tipo]}</span> {c.detalle}
-                        {cierra(c.partidoId)}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+          <p>
+            <strong>
+              {cuantos(cuenta('nuevo'), 'nuevo')} · {cuenta('actualiza')} con cambios · {cuenta('igual')} sin cambios · {cuenta('error')} con error
+            </strong>
+            {cuenta('error') > 0 && ' (no se guardan)'}
+          </p>
+          <div>
+            {plan.cambios.map((c) => {
+              const p = c.partidoId ? plan.partidos.find((x) => x.id === c.partidoId) : undefined
+              return (
+                <div key={c.fila.linea} className="adm-previa-fila">
+                  <div className="adm-meta">
+                    <span>
+                      Fila {c.fila.linea}
+                      {c.fila.jornada ? ` · J${c.fila.jornada}` : ''}
+                    </span>
+                    <Etiqueta tono={TONOS[c.tipo]}>{ETIQUETAS[c.tipo]}</Etiqueta>
+                  </div>
+                  <strong>
+                    {c.fila.localId ? equipo(c.fila.localId).nombre : c.fila.textoLocal || '¿?'} vs {c.fila.visitanteId ? equipo(c.fila.visitanteId).nombre : c.fila.textoVisitante || '¿?'}
+                  </strong>
+                  {p && (
+                    <span className="adm-nota">
+                      {fechaCorta(p.fecha)}
+                      {p.cancha && ` · ${p.cancha}`}
+                    </span>
+                  )}
+                  {(c.detalle || cierra(c.partidoId)) && (
+                    <span className={c.tipo === 'error' ? 'adm-problema' : cierra(c.partidoId) ? 'adm-alerta' : 'adm-nota'}>
+                      {c.detalle}
+                      {cierra(c.partidoId)}
+                    </span>
+                  )}
+                </div>
+              )
+            })}
           </div>
         </>
       )}
-      {aviso}
-      <div className="acciones">
-        <button type="button" className="boton" onClick={aplicar} disabled={guardando || !porGuardar}>
-          {porGuardar ? `Guardar ${porGuardar === 1 ? '1 partido' : `${porGuardar} partidos`}` : 'Guardar'}
-        </button>
-        <button type="button" className="boton boton-secundario" onClick={onListo}>
-          Cerrar
-        </button>
-      </div>
-    </div>
+    </HojaForm>
   )
 }

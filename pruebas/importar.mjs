@@ -56,7 +56,7 @@ comprobar('H04', 'captura de otro partido sin publicar: aceptada', (await intent
 
 await preparar({ capturas: ['A'] }); v = await ver(a, ra, fila); await captura(dB, 'B'); let r = await importar(ra, v, fila)
 comprobar('H04', 'llega una captura mientras se revisa: se rechaza con motivo y sin cambios', /enviaron algo nuevo/.test(r) && (await estado()) === '- - 10 | abierta+abierta | vivo', r)
-await preparar(); v = await ver(a, ra, fila); await vivoA.guardarGoles(v.vivos[0], 'A', [{}]); r = await importar(ra, v, fila)
+await preparar(); v = await ver(a, ra, fila); await vivoA.cambiarGoles(v.vivos[0], 'A', { tipo: 'sumar', gol: {} }); r = await importar(ra, v, fila)
 comprobar('H04', 'cae un gol en vivo mientras se revisa: se rechaza sin cambios', /enviaron algo nuevo/.test(r) && (await estado()) === inicial, r)
 await preparar(); v = await ver(a, ra, fila); await rb.modificarTorneo('T', (t) => ({ partidos: t.partidos.map((p) => p.id === 'p1' ? { ...p, fecha: '2026-10-09T10:00' } : p) })); r = await importar(ra, v, fila)
 comprobar('H04', 'otra sesión cambia el partido: se rechaza sin pisarlo', /otra sesión/.test(r) && (await estado()) === inicial && (await leer(b, 'torneos/T')).data().partidos[0].fecha === '2026-10-09T10:00', r)

@@ -1,0 +1,1416 @@
+/* Panel del administrador. Todo cuelga de .administrador para no tocar el panel del delegado ni el sitio.
+   Los paneles inferiores (.hoja) son los del delegado; aquí solo se definen sus variables y lo propio de estos formularios. */
+
+.administrador {
+  --dlg-dorado: #ffce62;
+  --dlg-tinta: #361631;
+  --dlg-lila: #eee6f0;
+  --dlg-linea: #e4dce7;
+  --hoja-primario: #702462;
+  --hoja-tinta: #42203f;
+  --adm-morado: #6c2665;
+  --adm-suave: #5f5a66;
+  /* El panel es claro también con el teléfono en tema oscuro. */
+  color-scheme: only light;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f4f2f5;
+  color: #161b1f;
+}
+
+.administrador [hidden] {
+  display: none !important;
+}
+
+.administrador button {
+  cursor: pointer;
+}
+
+.administrador button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.administrador :is(button, a, summary, input, select, textarea):focus-visible {
+  outline: 3px solid #1459ae;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.administrador main:focus,
+.administrador h2:focus {
+  outline: none;
+}
+
+/* ---------- Encabezado y secciones ---------- */
+
+.adm-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.administrador .marca-logo-imagen {
+  width: 44px;
+  height: 44px;
+}
+
+.administrador .marca-liga {
+  color: #ffdf93;
+  font-size: 0.66rem;
+  letter-spacing: 0.05em;
+  opacity: 1;
+}
+
+.administrador .marca-torneo {
+  font-size: 1.25rem;
+}
+
+.adm-cuenta {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.11);
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.administrador .encabezado button:focus-visible {
+  outline-color: #ffdf93;
+}
+
+.adm-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: #fff;
+  border-bottom: 1px solid var(--dlg-linea);
+}
+
+.adm-nav > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.adm-nav button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--adm-suave);
+  font-weight: 700;
+}
+
+.adm-nav button[aria-current='page'] {
+  border-bottom-color: var(--adm-morado);
+  color: var(--adm-morado);
+}
+
+.administrador main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 15px 16px calc(28px + var(--adm-distintivo, 0px) + env(safe-area-inset-bottom));
+}
+
+/* Netlify pone su distintivo (197 x 64 px) fijo abajo a la derecha: se le deja libre esa franja para que no tape botones. */
+body:has(> #nl-badge-frame) .administrador {
+  --adm-distintivo: 64px;
+}
+
+/* Se queda a la vista aunque la lista esté desplazada. */
+.adm-aviso {
+  position: sticky;
+  top: 58px;
+  z-index: 9;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 14px rgb(54 22 49 / 0.12);
+}
+
+.administrador .mensaje {
+  overflow-wrap: anywhere;
+}
+
+.administrador .mensaje-ok {
+  background: #e7f5eb;
+  color: #185638;
+}
+
+.administrador .mensaje-error {
+  background: #ffedeb;
+  color: #90231a;
+}
+
+/* ---------- Estructura ---------- */
+
+.administrador .admin-seccion {
+  display: block;
+}
+
+.adm-lista,
+.adm-bloque {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.adm-bloque {
+  margin-top: 20px;
+}
+
+.adm-contexto {
+  margin-bottom: 8px;
+  color: var(--adm-suave);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.adm-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-fila > :first-child {
+  min-width: 0;
+}
+
+.adm-titulo {
+  font-family: var(--fuente-numeros);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.adm-subtitulo {
+  font-family: var(--fuente);
+  font-size: 1.12rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.adm-cuantos {
+  display: inline-grid;
+  place-items: center;
+  min-width: 25px;
+  height: 25px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #75285f;
+  color: #fff;
+  font-family: var(--fuente);
+  font-size: 0.92rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.adm-nota {
+  color: #5f5865;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.adm-vacio {
+  padding: 26px 16px;
+  border: 1px dashed #cbbccd;
+  border-radius: 16px;
+  color: #5f5865;
+  text-align: center;
+}
+
+.adm-vacio button {
+  margin-top: 12px;
+}
+
+.adm-alerta {
+  padding: 11px;
+  border-radius: 10px;
+  background: #fff1cf;
+  color: #714308;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.adm-choque {
+  display: grid;
+  gap: 8px;
+}
+
+.adm-choque p {
+  margin: 0;
+}
+
+.adm-tarjeta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid var(--dlg-linea);
+  border-radius: 16px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.adm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  color: var(--adm-suave);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.adm-ceja {
+  color: #6a5c70;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- Botones ---------- */
+
+.adm-dorado,
+.adm-suave,
+.adm-primario,
+.adm-peligro,
+.adm-plano {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.adm-dorado {
+  background: var(--dlg-dorado);
+  color: var(--dlg-tinta);
+}
+
+.adm-suave {
+  background: #efe4ee;
+  color: var(--adm-morado);
+}
+
+.adm-primario {
+  background: var(--adm-morado);
+  color: #fff;
+}
+
+.adm-peligro {
+  background: #ffedeb;
+  color: #9b2117;
+}
+
+.adm-plano {
+  background: none;
+  color: var(--adm-morado);
+}
+
+.adm-plano.adm-peligro {
+  background: none;
+  color: #9b2117;
+}
+
+.adm-volver {
+  padding-left: 0;
+}
+
+.adm-ancho {
+  width: 100%;
+}
+
+.adm-acciones {
+  display: flex;
+  gap: 8px;
+}
+
+.adm-acciones > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-acciones > .adm-mas {
+  flex: 0 0 46px;
+}
+
+.adm-mas {
+  flex: none;
+  width: 46px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #efe4ee;
+  color: var(--adm-morado);
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.adm-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 12px 0;
+}
+
+.adm-filtros button {
+  flex: 1 1 0;
+  min-width: 62px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 1px solid #948298;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--adm-morado);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.adm-filtros button[aria-pressed='true'],
+.adm-pestanas button[aria-pressed='true'] {
+  border-color: var(--adm-morado);
+  background: var(--adm-morado);
+  color: #fff;
+}
+
+.adm-pestanas {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.adm-pestanas button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 10px;
+  background: #efe4ee;
+  color: var(--adm-morado);
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+/* El campo de archivo va oculto dentro de su etiqueta, que es la que se ve y se toca. */
+.adm-archivo {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.adm-archivo:focus-within {
+  outline: 3px solid #1459ae;
+  outline-offset: 2px;
+}
+
+/* ---------- Etiquetas de estado ---------- */
+
+.adm-etiqueta {
+  flex: none;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 18px;
+  background: #f3eef6;
+  color: #5f4464;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.adm-etiqueta-revisar {
+  background: #eaf3ff;
+  color: #225386;
+}
+
+.adm-etiqueta-vivo {
+  background: #d9f6f0;
+  color: #00635c;
+}
+
+.adm-etiqueta-aplazado,
+.adm-etiqueta-ambar {
+  background: #fff1cf;
+  color: #7a4708;
+}
+
+.adm-etiqueta-publicado {
+  background: #e7f5eb;
+  color: #185638;
+}
+
+.adm-etiqueta-vencido {
+  background: #ffe9db;
+  color: #933f17;
+}
+
+.adm-etiqueta-roja {
+  background: #ffedeb;
+  color: #96261c;
+}
+
+.adm-bien {
+  color: #1b6e3c;
+}
+
+.adm-falta {
+  color: #913c17;
+}
+
+/* ---------- Equipos y personas ---------- */
+
+.adm-equipo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.adm-equipo > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-equipo strong {
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.adm-equipo small {
+  display: block;
+  margin-top: 2px;
+  color: #605865;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.adm-equipo small.adm-bien {
+  color: #1b6e3c;
+}
+
+.adm-equipo small.adm-falta {
+  color: #913c17;
+}
+
+.adm-equipo .escudo {
+  width: 36px;
+  height: 36px;
+  font-size: 0.8rem;
+}
+
+.adm-equipo-grande .escudo {
+  width: 45px;
+  height: 45px;
+  font-size: 1rem;
+}
+
+.adm-equipo-grande strong {
+  font-size: 1.12rem;
+}
+
+.adm-equipo > span:not(.escudo) {
+  flex: none;
+  max-width: 78px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.adm-equipo > .adm-goles:not(.escudo) {
+  min-width: 20px;
+  font-family: var(--fuente-numeros);
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.adm-ficha {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 50%;
+  background: #7c336d;
+  color: #fff;
+  font-family: var(--fuente-numeros);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+/* ---------- Pendientes ---------- */
+
+.adm-separados > * + * {
+  padding-top: 10px;
+  border-top: 1px solid #f1ebf2;
+}
+
+.adm-separados {
+  display: grid;
+  gap: 10px;
+}
+
+/* ---------- Revisión del resultado y control en vivo ---------- */
+
+.adm-regreso {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  margin: -6px 0 6px;
+}
+
+.adm-regreso > span {
+  color: var(--adm-suave);
+  font-size: 0.88rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.adm-tablero {
+  margin-bottom: 12px;
+}
+
+.adm-evento {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 0;
+  border: 0;
+  border-top: 1px solid #eee6ee;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.adm-evento::after {
+  content: '›';
+  flex: none;
+  font-weight: 700;
+}
+
+.adm-evento > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-evento strong {
+  font-size: 0.96rem;
+}
+
+.adm-evento small {
+  display: block;
+  color: #605865;
+  font-size: 0.84rem;
+}
+
+.adm-insignia {
+  flex: none;
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: #e1f5ed;
+  color: #166146;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.adm-insignia-amarilla {
+  background: #ffe79a;
+  color: #5c4300;
+}
+
+.adm-insignia-roja {
+  background: #ffdeda;
+  color: #96261c;
+}
+
+.adm-opcion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: var(--adm-morado);
+  font-weight: 700;
+  text-align: left;
+}
+
+/* Pegado abajo, siempre a la mano. Deja libre el borde del teléfono. */
+.adm-muelle {
+  position: sticky;
+  bottom: 0;
+  z-index: 8;
+  margin: 14px -16px calc(-28px - var(--adm-distintivo, 0px) - env(safe-area-inset-bottom));
+  padding: 10px 16px calc(12px + var(--adm-distintivo, 0px) + env(safe-area-inset-bottom));
+  border-top: 1px solid #dfd5e0;
+  background: #f4f2f5;
+}
+
+.adm-muelle button {
+  min-height: 48px;
+}
+
+.adm-muelle p {
+  margin-bottom: 8px;
+}
+
+.adm-vivo {
+  justify-items: center;
+  text-align: center;
+}
+
+.adm-reloj {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 20px;
+  background: #d9f6f0;
+  color: #00635c;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.adm-reloj::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.adm-reloj-final {
+  background: #eaf3ff;
+  color: #225386;
+}
+
+.adm-duelo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.adm-duelo > div {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.adm-duelo > div strong {
+  max-width: 100%;
+  line-height: 1.2;
+  hyphens: auto;
+}
+
+.adm-duelo .escudo {
+  width: 48px;
+  height: 48px;
+  font-size: 1.05rem;
+}
+
+.adm-duelo > output {
+  font-family: var(--fuente-numeros);
+  font-size: 2.9rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.adm-vivo .adm-acciones {
+  width: 100%;
+}
+
+.adm-deshacer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 1px 6px 1px 14px;
+  border-radius: 12px;
+  background: #d9f6f0;
+  color: #005e56;
+  font-weight: 600;
+}
+
+.adm-deshacer button {
+  color: #005e56;
+  text-decoration: underline;
+}
+
+/* ---------- Disciplina ---------- */
+
+.adm-contadores {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+
+.adm-contadores button {
+  min-height: 66px;
+  padding: 9px;
+  border: 0;
+  border-radius: 10px;
+  background: #eaf3ff;
+  color: #225386;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.adm-contadores button:first-child {
+  background: #ffedeb;
+  color: #96261c;
+}
+
+.adm-contadores button:last-child {
+  background: #efe4f1;
+  color: #65265e;
+}
+
+.adm-contadores button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.adm-contadores strong {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.administrador progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: var(--adm-morado);
+}
+
+.administrador summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: #692560;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.administrador details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.adm-paso {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  gap: 8px;
+}
+
+.adm-paso button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 10px;
+  background: #efe4ee;
+  color: var(--adm-morado);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.administrador .adm-paso input {
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---------- Equipos ---------- */
+
+.adm-buscar {
+  width: 100%;
+  min-height: 46px;
+  margin: 12px 0;
+  padding: 0 12px;
+  border: 1px solid #a38fa6;
+  border-radius: 12px;
+  background: #fff;
+  color: #161b1f;
+}
+
+.adm-buscar::placeholder {
+  color: #6a5f6e;
+  opacity: 1;
+}
+
+.adm-hallado {
+  padding: 8px;
+  border-radius: 9px;
+  background: #e2f5eb;
+  color: #205d4a;
+  font-size: 0.88rem;
+}
+
+.adm-problema {
+  padding: 8px;
+  border-radius: 9px;
+  background: #ffedeb;
+  color: #90231a;
+  font-size: 0.88rem;
+}
+
+.adm-plantel {
+  gap: 0;
+  padding-block: 2px;
+}
+
+.adm-plantel > :first-child {
+  border-top: 0;
+}
+
+.adm-dorsal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #f5e8f8;
+  color: var(--adm-morado);
+  font-weight: 700;
+}
+
+/* ---------- Publicidad ---------- */
+
+.adm-espacio {
+  display: flex;
+  gap: 8px;
+  margin: 13px 0;
+}
+
+.adm-espacio select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #a38fa6;
+  border-radius: 10px;
+  background: #fff;
+  color: #612257;
+  font-weight: 700;
+}
+
+.adm-totales {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 13px;
+  border: 1px solid var(--dlg-linea);
+  border-radius: 14px;
+  background: #fff;
+  color: #59495e;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.adm-totales > div + div {
+  padding-left: 16px;
+  border-left: 1px solid var(--dlg-linea);
+}
+
+.adm-totales strong {
+  display: block;
+  margin-top: 2px;
+  color: #196549;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.adm-totales > div + div strong {
+  color: #844e09;
+}
+
+.adm-oficial {
+  border-top: 4px solid var(--dlg-dorado);
+}
+
+.adm-marca {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.adm-marca > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-marca strong {
+  font-size: 1.06rem;
+  line-height: 1.2;
+}
+
+.adm-marca small {
+  display: block;
+  margin-top: 3px;
+  color: #615668;
+  font-size: 0.84rem;
+}
+
+.adm-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---------- Torneo y liguilla ---------- */
+
+.adm-cifras {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 6px 0;
+  color: #60546a;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.adm-cifras strong {
+  display: block;
+  color: #53204f;
+  font-family: var(--fuente-numeros);
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.adm-dato {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 0 1px;
+  border-top: 1px solid #eee6ee;
+  font-size: 0.94rem;
+}
+
+.adm-dato strong {
+  text-align: right;
+}
+
+.adm-cruce {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  font-size: 0.94rem;
+}
+
+.adm-cruce + .adm-cruce {
+  border-top: 1px solid #eee6ee;
+}
+
+.adm-cruce > strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-cruce > strong:last-of-type {
+  text-align: right;
+}
+
+.adm-cruce > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 32px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #f5e8f8;
+  color: var(--adm-morado);
+  font-weight: 700;
+}
+
+.adm-cruce > small {
+  color: #6c5a6c;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.adm-cruce > output {
+  font-family: var(--fuente-numeros);
+  font-size: 1.4rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.adm-avanza {
+  padding: 8px;
+  border-radius: 9px;
+  background: #e6f5ec;
+  color: #185638;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.adm-campeon {
+  justify-items: center;
+  border-top: 4px solid var(--dlg-dorado);
+  background: var(--adm-morado);
+  color: #fff;
+  text-align: center;
+}
+
+.adm-campeon strong {
+  color: #ffe39d;
+  font-family: var(--fuente-numeros);
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+/* ---------- Sitio ---------- */
+
+.adm-unidad {
+  overflow: hidden;
+  border: 1px solid #e3dce6;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.adm-unidad-cambiada {
+  border-color: #b684b0;
+}
+
+.adm-unidad-fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 70px;
+  padding: 9px 11px 9px 14px;
+}
+
+.adm-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #f5e8f8;
+  color: #702462;
+}
+
+.adm-parte {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: #341932;
+  text-align: left;
+}
+
+.adm-parte > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.adm-parte small {
+  display: block;
+  margin-top: 2px;
+  color: #605568;
+  font-size: 0.88rem;
+}
+
+.adm-parte small.adm-ojo {
+  color: #814900;
+}
+
+.adm-flecha {
+  flex: none;
+  color: var(--adm-morado);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.adm-interruptor {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.adm-interruptor::before {
+  content: '';
+  width: 44px;
+  height: 24px;
+  border-radius: 18px;
+  background: radial-gradient(circle at 12px center, white 8px, transparent 9px), #746b78;
+}
+
+.adm-interruptor[aria-checked='true']::before {
+  background: radial-gradient(circle at 32px center, white 8px, transparent 9px), #702462;
+}
+
+.adm-apartado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-left: 15px;
+  padding: 2px 11px 2px 6px;
+  border-top: 1px solid #eee7ef;
+  font-weight: 500;
+}
+
+.adm-previa {
+  overflow: hidden;
+  border: 1px solid var(--dlg-linea);
+  border-radius: 14px;
+}
+
+.adm-previa > header {
+  padding: 14px 16px;
+  background: var(--adm-morado);
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.adm-previa > header small {
+  display: block;
+  color: #ffe4a5;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.adm-previa > div {
+  display: grid;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.adm-previa > footer {
+  padding: 14px 6px;
+  background: #f6f2f7;
+  color: #65265e;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---------- Detalles de cada sección ---------- */
+
+.adm-encima > .adm-contexto {
+  margin-bottom: 0;
+}
+
+.adm-encima > .adm-plano {
+  flex: none;
+  padding-right: 0;
+}
+
+.adm-selector {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.adm-rondas button,
+.adm-rondas button:first-child,
+.adm-rondas button:last-child {
+  min-height: 48px;
+  border: 1px solid var(--dlg-linea);
+  background: #fff;
+  color: var(--adm-morado);
+  text-align: center;
+}
+
+.adm-rondas button[aria-pressed='true'] {
+  background: #f5e8f8;
+}
+
+.administrador .adm-rondas button:disabled {
+  background: #ece8ef;
+  color: #6b5e70;
+  opacity: 1;
+}
+
+.adm-mayor {
+  flex-grow: 1.45;
+}
+
+.adm-final {
+  margin-top: 14px;
+  padding-top: 18px;
+  border-top: 1px solid #d9cedb;
+}
+
+.adm-enlace {
+  display: grid;
+  place-items: center;
+}
+
+.adm-muelle-blanco {
+  background: #fff;
+}
+
+.administrador .adm-muelle-blanco button:disabled {
+  background: #edeaf0;
+  color: #6b5e70;
+  opacity: 1;
+}
+
+/* ---------- Paneles inferiores ---------- */
+
+.administrador .hoja,
+.administrador .hoja-cuerpo {
+  color-scheme: only light;
+  background: #ffffff;
+  color: var(--hoja-tinta);
+}
+
+.administrador .hoja-cabecera {
+  background: #f5e8f8;
+}
+
+.administrador .hoja h3 {
+  font-size: 1.06rem;
+}
+
+.administrador .hoja-campo input[type='color'] {
+  height: 48px;
+  padding: 4px;
+}
+
+.administrador .hoja-campo input[type='file'] {
+  height: auto;
+}
+
+.administrador .hoja-campo :is(input, select, textarea):disabled {
+  background: #f1eef3;
+  color: #4c4050;
+  opacity: 1;
+}
+
+.administrador .hoja-campo small {
+  color: #655568;
+  font-size: 0.84rem;
+  font-weight: 400;
+}
+
+.adm-par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.adm-par input {
+  max-width: 100%;
+  padding-inline: 8px !important;
+}
+
+.adm-menu {
+  display: grid;
+  gap: 8px;
+}
+
+.adm-menu > * {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  text-decoration: none;
+}
+
+.adm-recuento {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+
+.adm-renglon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid #eee6ee;
+  font-size: 0.9rem;
+}
+
+.adm-previa-fila {
+  display: grid;
+  gap: 4px;
+  padding: 9px 0;
+  border-top: 1px solid #eee6ee;
+}
+
+@media (max-width: 360px) {
+  .administrador main {
+    padding-inline: 12px;
+  }
+
+  .adm-muelle {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+
+  .adm-tarjeta {
+    padding: 11px;
+  }
+
+  .adm-filtros button {
+    min-width: 56px;
+    font-size: 0.8rem;
+  }
+
+  .adm-duelo > output {
+    font-size: 2.25rem;
+  }
+
+  .adm-par-fecha {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.adm-bloque-fila {
+  margin-top: 8px;
+}

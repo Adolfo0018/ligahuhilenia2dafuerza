@@ -13,6 +13,12 @@ Requisitos: Node 22 o posterior, Java (lo pide el emulador) y Edge o Chrome inst
 | `node servicios.mjs ..` | Lógica y servicios del panel de delegados con sesiones independientes |
 | `sh todo.sh .. resultados` | P01 a P15, R01 y R02 en navegador (menos de un minuto; deja capturas en `resultados/capturas`) |
 | `node interfaz.mjs .. capturas P04,P05` | Solo los casos indicados. `NAVEGADOR=chrome` usa Chrome en lugar de Edge |
+| `sh todo-admin.sh .. resultados` | ADM-01 a ADM-44, el panel del administrador (tres rondas de un minuto; con `1`, `2` o `3` al final corre solo una). Deja capturas en `resultados/capturas` y medidas en `resultados/mediciones-*.json` |
+| `node administrador.mjs .. capturas ADM-20,ADM-22` | Solo los casos indicados |
+| `sh todo-concurrencia.sh .. resultados` | R1-01 a R3-05 (OT-003-R01): deshacer un gol, publicidad con cobros y Sitio con varias sesiones a la vez. Deja en `resultados/capturas` las capturas y el documento final de cada caso. Con `interfaz` al final revisa esas vistas en tres anchos y dos temas |
+| `node identidad.mjs ..` | OT-003-R02: un ID de gol repetido, ausente o ambiguo no suma dos veces ni borra goles ajenos. Sin navegador |
+| `sh todo-concurrencia.sh .. resultados identidad` | R02-01 a R02-03: lo mismo con los botones reales y dos sesiones, y sus avisos en tres anchos y dos temas |
+| `node comparar.mjs <copia> <carpeta>` | ADM-47: retrata Delegado y sitio público. Correrla con la base y con la entrega y comparar las dos carpetas. Con `inicial` al final mide también Pendientes de la base (solo con la base) |
 | `node A01.mjs` | Prueba de la auditoría: una revisión vieja no reemplaza la captura que guardó otra sesión |
 | `node interfaz.mjs .. capturas R01` | A01.1 a A01.4 en navegador. `servicios.mjs` cubre los mismos casos sin interfaz |
 | `node A01-Primera-Captura.mjs ..` | Prueba de la auditoría R02: I1, I2 e I3 |

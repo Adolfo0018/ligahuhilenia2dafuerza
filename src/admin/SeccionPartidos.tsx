@@ -1,370 +1,410 @@
-import { useState, type FormEvent } from 'react'
-import { Escudo } from '../components/Escudo'
-import { Segmentado } from '../components/Segmentado'
+import { useState } from 'react'
 import { useTorneo } from '../lib/contexto'
-import { useCapturas } from '../lib/delegados'
-import { borrarEnVivo, eventosParaRevision, marcadorEnVivo, textoEnVivo, useEnVivoDe } from '../lib/envivo'
-import { ControlEnVivo } from './ControlEnVivo'
+import { yaSeJugo } from '../lib/delegados'
+import { marcadorEnVivo, textoEnVivo, useEnVivoTorneo, type EnVivo } from '../lib/envivo'
 import { fechaCorta } from '../lib/formato'
 import { estaPublicado, jornadaActual, juegaEn, marcador, porFecha } from '../lib/partidos'
 import { modificarTorneo } from '../lib/repositorio'
-import type { Captura, EstadoPartido, Partido } from '../types'
-import { CapturaResultado } from './CapturaResultado'
+import type { Captura, EstadoPartido, Partido, Torneo } from '../types'
+import { useAdmin } from './contexto'
+import { ConfirmarQuitarVivo } from './ControlEnVivo'
 import { ImportarCalendario } from './ImportarCalendario'
-import { SeccionLiguilla } from './SeccionLiguilla'
-import { useGuardado } from './useGuardado'
+import { BotonMas, Confirmar, cuantos, Etiqueta, FilaEquipo, Filtros, HojaForm, HojaMenu, LineaTorneo, OpcionesEquipo, type TonoEtiqueta } from './piezas'
+import { Liguilla } from './SeccionLiguilla'
+import { ErrorValidacion } from './useGuardado'
 import { nuevoId } from './utilidades'
 
-const ESTADOS: Record<EstadoPartido, string> = {
-  programado: 'Programado',
-  aplazado: 'Aplazado',
-  revision: 'En revisión',
-  finalizado: 'Final',
-  administrativo: 'Por default',
+type Filtro = 'todos' | 'revisar' | 'vivo' | 'aplazado'
+
+const FILTROS: { id: Filtro; nombre: string }[] = [
+  { id: 'todos', nombre: 'Todos' },
+  { id: 'revisar', nombre: 'Revisar' },
+  { id: 'vivo', nombre: 'En vivo' },
+  { id: 'aplazado', nombre: 'Aplazado' },
+]
+
+const ESTADOS: Record<EstadoPartido, { texto: string; tono?: TonoEtiqueta }> = {
+  programado: { texto: 'Programado' },
+  aplazado: { texto: 'Aplazado', tono: 'aplazado' },
+  revision: { texto: 'En revisión', tono: 'revisar' },
+  finalizado: { texto: 'Publicado', tono: 'publicado' },
+  administrativo: { texto: 'Por default', tono: 'publicado' },
+}
+
+/** El estado que se muestra: el marcador en vivo y las capturas pesan más que "programado". */
+function estadoVisible(partido: Partido, capturas: Captura[], vivo?: EnVivo): { texto: string; tono?: TonoEtiqueta; filtro?: Filtro } {
+  if (estaPublicado(partido)) return ESTADOS[partido.estado]
+  if (vivo) return { texto: textoEnVivo(vivo), tono: vivo.estado === 'final' ? 'revisar' : 'vivo', filtro: vivo.estado === 'final' ? 'revisar' : 'vivo' }
+  if (capturas.length && yaSeJugo(partido)) return { texto: 'Por revisar', tono: 'revisar', filtro: 'revisar' }
+  return { ...ESTADOS[partido.estado], filtro: partido.estado === 'aplazado' ? 'aplazado' : partido.estado === 'revision' ? 'revisar' : undefined }
+}
+
+const tienePublico = (p: Partido) => estaPublicado(p) || p.eventos.length > 0
+
+/** A una vuelta: cada pareja se enfrenta una sola vez y cada equipo juega una vez por jornada. */
+function validarCruce(t: Torneo, d: { id: string; jornada: number; localId: string; visitanteId: string }) {
+  const otros = t.partidos.filter((p) => p.fase === 'regular' && p.id !== d.id)
+  const repetido = otros.find((p) => juegaEn(p, d.localId) && juegaEn(p, d.visitanteId))
+  if (repetido) throw new ErrorValidacion(`Ese partido ya existe en la jornada ${repetido.jornada}.`)
+  const ocupado = [d.localId, d.visitanteId].find((id) => otros.some((p) => p.jornada === d.jornada && juegaEn(p, id)))
+  if (ocupado) throw new ErrorValidacion(`${t.equipos.find((e) => e.id === ocupado)?.nombre ?? 'Ese equipo'} ya tiene partido en la jornada ${d.jornada}.`)
+}
+
+/** El partido como está ahora en el servidor. */
+function vigente(t: Torneo, id: string): Partido {
+  const p = t.partidos.find((x) => x.id === id)
+  if (!p) throw new ErrorValidacion('Este partido ya no existe: se borró en otra sesión.')
+  return p
 }
 
 export function SeccionPartidos() {
   const { torneo } = useTorneo()
-  const [fase, setFase] = useState<'regular' | 'liguilla'>(() => (torneo.estado === 'regular' ? 'regular' : 'liguilla'))
-  return (
-    <>
-      <Segmentado
-        etiqueta="Fase"
-        opciones={[
-          { id: 'regular', nombre: 'Fase regular' },
-          { id: 'liguilla', nombre: 'Liguilla' },
-        ]}
-        valor={fase}
-        onCambiar={setFase}
-      />
-      {fase === 'regular' ? <FaseRegular /> : <SeccionLiguilla />}
-    </>
-  )
+  const [verLiguilla, setVerLiguilla] = useState(torneo.estado !== 'regular' && torneo.partidos.some((p) => p.fase === 'liguilla'))
+  if (verLiguilla)
+    return (
+      <>
+        <div className="adm-regreso">
+          <button type="button" className="adm-plano adm-volver" onClick={() => setVerLiguilla(false)}>
+            ‹ Fase regular
+          </button>
+        </div>
+        <LineaTorneo />
+        <h2 className="adm-titulo">Liguilla</h2>
+        <Liguilla />
+      </>
+    )
+  return <FaseRegular onLiguilla={() => setVerLiguilla(true)} />
 }
 
-function FaseRegular() {
+function FaseRegular({ onLiguilla }: { onLiguilla: () => void }) {
   const { torneo } = useTorneo()
+  const { capturas } = useAdmin()
+  const vivos = useEnVivoTorneo()
   const regulares = torneo.partidos.filter((p) => p.fase === 'regular')
-  // Todos contra todos a una vuelta: con número impar de equipos hay tantas jornadas como equipos (RN-012).
   const n = torneo.equipos.length
-  const esperadas = n % 2 ? n : n - 1
-  const total = Math.max(1, esperadas, ...regulares.map((p) => p.jornada ?? 1))
-  const [jornada, setJornada] = useState(() => (regulares.length ? jornadaActual(torneo) : 1))
-  const [agregando, setAgregando] = useState(false)
-  const [importando, setImportando] = useState(false)
-  const capturas = useCapturas(torneo.id) ?? []
+  // A una vuelta: con equipos impares descansa uno por jornada.
+  const total = Math.max(1, n % 2 ? n : n - 1, ...regulares.map((p) => p.jornada ?? 1))
+  const [jornada, setJornada] = useState(() => jornadaActual(torneo))
+  const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [hoja, setHoja] = useState<'jornada' | 'programar' | 'agregar' | 'calendario' | null>(null)
+  const cerrar = () => setHoja(null)
 
-  if (torneo.equipos.length < 2) {
-    return <p className="vacio">Primero inscribe al menos dos equipos en “Equipos y jugadores”.</p>
-  }
+  const enlace = (
+    <button type="button" className="adm-plano" onClick={onLiguilla}>
+      Ver liguilla <span aria-hidden="true">›</span>
+    </button>
+  )
+
+  if (n < 2)
+    return (
+      <>
+        <LineaTorneo />
+        <h2 className="adm-titulo">Partidos</h2>
+        <p className="adm-vacio adm-bloque">Primero inscribe al menos dos equipos en “Equipos y jugadores”.</p>
+      </>
+    )
 
   const partidos = regulares.filter((p) => p.jornada === jornada).sort(porFecha)
   const juegan = new Set(partidos.flatMap((p) => [p.localId, p.visitanteId]))
   const sinPartido = torneo.equipos.filter((e) => !juegan.has(e.id))
+  const visibles = partidos.filter(
+    (p) =>
+      filtro === 'todos' ||
+      estadoVisible(
+        p,
+        (capturas.datos ?? []).filter((c) => c.partidoId === p.id),
+        vivos.find((v) => v.partidoId === p.id),
+      ).filtro === filtro,
+  )
 
   return (
     <>
-      <div className="jornadas">
-        <button type="button" className="flecha" aria-label="Jornada anterior" disabled={jornada <= 1} onClick={() => setJornada(jornada - 1)}>
-          ‹
-        </button>
-        <div className="jornadas-lista" role="group" aria-label="Jornadas">
-          {Array.from({ length: total }, (_, i) => i + 1).map((j) => (
-            <button
-              key={j}
-              type="button"
-              className="jornada-chip"
-              aria-pressed={j === jornada}
-              aria-label={`Jornada ${j}`}
-              onClick={() => {
-                setJornada(j)
-                setAgregando(false)
-              }}
-            >
-              J{j}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="flecha" aria-label="Jornada siguiente" disabled={jornada >= total} onClick={() => setJornada(jornada + 1)}>
-          ›
-        </button>
+      <div className="adm-fila adm-encima">
+        <LineaTorneo />
+        {enlace}
       </div>
-
-      <div className="admin-titulo">
-        <h2 className="titulo-seccion">
-          Jornada {jornada} <small>{partidos.length === 1 ? '1 partido' : `${partidos.length} partidos`}</small>
+      <div className="adm-fila">
+        <h2 className="adm-titulo">
+          <button type="button" className="adm-selector" aria-haspopup="dialog" onClick={() => setHoja('jornada')}>
+            Jornada {jornada} <span aria-hidden="true">▾</span>
+          </button>
         </h2>
-        <div className="acciones">
-          {!importando && (
-            <button type="button" className="boton boton-secundario" onClick={() => setImportando(true)}>
-              Pegar calendario
+        <button type="button" className="adm-suave" onClick={() => setHoja('programar')}>
+          + Programar
+        </button>
+      </div>
+      <Filtros etiqueta="Estado de los partidos" opciones={FILTROS} valor={filtro} onCambiar={setFiltro} />
+      <div className="adm-lista">
+        {visibles.map((p) => (
+          <TarjetaPartidoAdmin key={p.id} partido={p} />
+        ))}
+        {!visibles.length && (
+          <div className="adm-vacio">
+            <p>{partidos.length ? 'Sin partidos con este filtro.' : 'Sin partidos en esta jornada.'}</p>
+            <button type="button" className="adm-suave" onClick={() => (partidos.length ? setFiltro('todos') : setHoja('agregar'))}>
+              {partidos.length ? 'Ver todos' : 'Programar partido'}
             </button>
-          )}
-          {!agregando && (
-            <button type="button" className="boton" onClick={() => setAgregando(true)}>
-              + Agregar partido
-            </button>
-          )}
-        </div>
+          </div>
+        )}
+        {partidos.length > 0 && sinPartido.length > 0 && <p className="adm-nota">Sin partido en esta jornada: {sinPartido.map((e) => e.nombre).join(', ')}.</p>}
       </div>
 
-      {importando && <ImportarCalendario capturas={capturas} onListo={() => setImportando(false)} />}
-      {agregando && <FormPartido jornadaInicial={jornada} onListo={() => setAgregando(false)} />}
-      {partidos.length ? (
-        <div className="lista-admin">
-          {partidos.map((p) => (
-            <TarjetaPartidoAdmin key={p.id} partido={p} capturas={capturas.filter((c) => c.partidoId === p.id)} />
-          ))}
-        </div>
-      ) : (
-        !agregando && <p className="vacio">Esta jornada todavía no tiene partidos.</p>
+      {hoja === 'jornada' && (
+        <HojaMenu
+          titulo="Elegir jornada"
+          opciones={Array.from({ length: total }, (_, i) => i + 1).map((j) => ({
+            texto: `Jornada ${j} · ${cuantos(regulares.filter((p) => p.jornada === j).length, 'partido')}`,
+            actual: j === jornada,
+            alTocar: () => {
+              setJornada(j)
+              setFiltro('todos')
+            },
+          }))}
+          onCerrar={cerrar}
+        />
       )}
-      {partidos.length > 0 && sinPartido.length > 0 && (
-        <p className="nota">Sin partido en esta jornada: {sinPartido.map((e) => e.nombre).join(', ')}.</p>
+      {hoja === 'programar' && (
+        <HojaMenu
+          titulo="Programar"
+          opciones={[
+            { texto: 'Agregar partido', alTocar: () => setHoja('agregar') },
+            { texto: 'Pegar calendario', alTocar: () => setHoja('calendario') },
+          ]}
+          onCerrar={cerrar}
+        />
       )}
+      {hoja === 'agregar' && <FormPartido jornadaInicial={jornada} onGuardado={setJornada} onCerrar={cerrar} />}
+      {hoja === 'calendario' && <ImportarCalendario onCerrar={cerrar} />}
     </>
   )
 }
 
-export function TarjetaPartidoAdmin({ partido, capturas }: { partido: Partido; capturas: Captura[] }) {
+export function TarjetaPartidoAdmin({ partido }: { partido: Partido }) {
   const { torneo, equipo } = useTorneo()
-  const [modo, setModo] = useState<'ver' | 'editar' | 'resultado' | 'vivo'>('ver')
-  const { guardar, aviso } = useGuardado()
+  const { abrir, avisar, capturas: consulta } = useAdmin()
+  const enVivo = useEnVivoTorneo().find((v) => v.partidoId === partido.id)
+  const [hoja, setHoja] = useState<'menu' | 'editar' | 'aplazar' | 'vivo' | 'borrar' | null>(null)
+  const capturas = (consulta.datos ?? []).filter((c) => c.partidoId === partido.id)
   const publicado = estaPublicado(partido)
-  const enVivo = useEnVivoDe(partido)
   const vivo = publicado ? undefined : enVivo
+  const estado = estadoVisible(partido, capturas, vivo)
   const m = publicado ? marcador(partido) : vivo ? marcadorEnVivo(vivo) : null
-  // Mientras no esté publicado, la captura de los delegados (o su marcador en vivo) es el punto de partida del resultado.
-  const usarCapturas = !publicado && (capturas.length > 0 || !!vivo)
+  const nombre = `${equipo(partido.localId).nombre} vs. ${equipo(partido.visitanteId).nombre}`
+  const enJuego = !!vivo && vivo.estado !== 'final'
+  const porRevisar = capturas.length > 0 || !!vivo
+  const cerrar = () => setHoja(null)
+  const verResultado = () => abrir({ partidoId: partido.id, que: 'revision' })
+  const verVivo = () => abrir({ partidoId: partido.id, que: 'vivo' })
+  const textoResultado = publicado ? 'Editar resultado' : porRevisar ? 'Revisar y publicar' : 'Capturar resultado'
+  const reprogramar = partido.estado === 'aplazado'
 
-  function descartarVivo() {
-    if (!enVivo || !window.confirm('¿Quitar el marcador en vivo de este partido? Deja de verse en el sitio.')) return
-    guardar(() => borrarEnVivo(enVivo.id), 'Marcador en vivo quitado')
-  }
-
-  function aplazar() {
-    if (!window.confirm('¿Aplazar este partido? Conserva su jornada y queda con fecha por definir.')) return
-    guardar(
-      () =>
-        modificarTorneo(torneo.id, (t) => ({
-          partidos: t.partidos.map((p) => (p.id === partido.id ? { ...p, estado: 'aplazado', fecha: '' } : p)),
-        })),
-      'Partido aplazado',
-    )
-  }
-
-  function borrar() {
-    const texto = publicado ? '¿Borrar este partido y su resultado? Se quitará de la tabla y de las estadísticas.' : '¿Borrar este partido?'
-    if (!window.confirm(texto)) return
-    guardar(() => modificarTorneo(torneo.id, (t) => ({ partidos: t.partidos.filter((p) => p.id !== partido.id) })), 'Partido borrado')
-  }
-
-  if (modo === 'editar') return <FormPartido partido={partido} jornadaInicial={partido.jornada ?? 1} onListo={() => setModo('ver')} />
-  if (modo === 'resultado') {
-    return (
-      <CapturaResultado
-        partido={partido}
-        eventosIniciales={usarCapturas ? eventosParaRevision(partido, capturas, vivo) : undefined}
-        capturas={capturas}
-        vivo={enVivo}
-        penalesIniciales={
-          usarCapturas
-            ? {
-                local: capturas.find((c) => c.equipoId === partido.localId)?.penales,
-                visitante: capturas.find((c) => c.equipoId === partido.visitanteId)?.penales,
-              }
-            : undefined
-        }
-        onListo={() => setModo('ver')}
-      />
-    )
-  }
-
-  if (modo === 'vivo') {
-    return (
-      <div className="lista-admin-columna">
-        <ControlEnVivo partido={partido} />
-        <button type="button" className="boton boton-chico boton-secundario" onClick={() => setModo('ver')}>
-          Cerrar marcador en vivo
-        </button>
-      </div>
-    )
-  }
+  const principal = enJuego
+    ? { texto: 'Ver en vivo', alTocar: verVivo }
+    : vivo
+      ? { texto: 'Ver cierre', alTocar: verVivo }
+      : reprogramar && !capturas.length
+        ? { texto: 'Reprogramar', alTocar: () => setHoja('editar') }
+        : { texto: textoResultado, alTocar: verResultado }
 
   return (
-    <div className="tarjeta tarjeta-partido-admin">
-      <div className="partido-meta">
-        <span className="partido-cuando">
+    <article className="adm-tarjeta">
+      <div className="adm-meta">
+        <span>
           {partido.fase === 'liguilla' && `${partido.vuelta === 'ida' ? 'Ida' : 'Vuelta'} · `}
           {fechaCorta(partido.fecha)} · {partido.cancha || 'Cancha por definir'}
         </span>
-        {vivo ? (
-          <span className={`insignia insignia-vivo${vivo.estado === 'final' ? ' insignia-vivo-final' : ''}`}>{textoEnVivo(vivo)}</span>
-        ) : (
-          <span className={`insignia insignia-${partido.estado}`}>{ESTADOS[partido.estado]}</span>
-        )}
+        <Etiqueta tono={estado.tono}>{estado.texto}</Etiqueta>
       </div>
-      {[partido.localId, partido.visitanteId].map((id, i) => (
-        <span key={id} className="fila-equipo">
-          <Escudo equipo={equipo(id)} />
-          <span className="fila-nombre">{equipo(id).nombre}</span>
-          {m && <span className="fila-goles">{i === 0 ? m.local : m.visitante}</span>}
-          {!publicado && capturas.length > 0 && (
-            <span className={capturas.some((c) => c.equipoId === id) ? 'estado-captura listo' : 'estado-captura'}>
-              {capturas.some((c) => c.equipoId === id) ? 'Capturó' : 'Sin captura'}
-            </span>
-          )}
-        </span>
-      ))}
-      {aviso}
-      <div className="acciones">
-        <button type="button" className="boton boton-chico" onClick={() => setModo('resultado')}>
-          {publicado ? 'Editar resultado' : usarCapturas ? 'Revisar y publicar' : 'Capturar resultado'}
+      {[partido.localId, partido.visitanteId].map((id, i) => {
+        const capturo = capturas.some((c) => c.equipoId === id)
+        return (
+          <FilaEquipo key={id} id={id}>
+            {!publicado && capturas.length > 0 && <span className={capturo ? 'adm-bien' : 'adm-falta'}>{capturo ? 'Capturó' : 'Sin captura'}</span>}
+            {m && <span className="adm-goles">{i ? m.visitante : m.local}</span>}
+          </FilaEquipo>
+        )
+      })}
+      <div className="adm-acciones">
+        <button type="button" className={porRevisar || publicado ? 'adm-dorado' : 'adm-suave'} onClick={principal.alTocar}>
+          {principal.texto}
         </button>
-        {!publicado && (
-          <button type="button" className="boton boton-chico boton-secundario" onClick={() => setModo('vivo')}>
-            {vivo ? 'Ver en vivo' : 'En vivo'}
-          </button>
-        )}
-        {enVivo && (
-          <button type="button" className="boton boton-chico boton-peligro-texto" onClick={descartarVivo}>
-            Quitar en vivo
-          </button>
-        )}
-        <button type="button" className="boton boton-chico boton-secundario" onClick={() => setModo('editar')}>
-          {partido.estado === 'aplazado' ? 'Reprogramar' : 'Editar'}
-        </button>
-        {partido.estado === 'programado' && (
-          <button type="button" className="boton boton-chico boton-secundario" onClick={aplazar}>
-            Aplazar
-          </button>
-        )}
-        {/* En la liguilla se borra la ronda completa, no un partido suelto. */}
-        {partido.fase !== 'liguilla' && (
-          <button type="button" className="boton boton-chico boton-peligro-texto" onClick={borrar}>
-            Borrar
-          </button>
-        )}
+        <BotonMas de={nombre} onClick={() => setHoja('menu')} />
       </div>
-    </div>
+
+      {hoja === 'menu' && (
+        <HojaMenu
+          titulo={nombre}
+          opciones={[
+            { texto: textoResultado, alTocar: verResultado },
+            !publicado && { texto: vivo ? 'Ver en vivo' : 'En vivo', alTocar: verVivo },
+            { texto: reprogramar ? 'Reprogramar' : 'Editar partido', alTocar: () => setHoja('editar') },
+            partido.estado === 'programado' && { texto: 'Aplazar', alTocar: () => setHoja('aplazar') },
+            enVivo && { texto: 'Quitar en vivo', peligro: true, alTocar: () => setHoja('vivo') },
+            // En la liguilla se borra la ronda completa, no un partido suelto.
+            partido.fase !== 'liguilla' && { texto: 'Borrar partido', peligro: true, alTocar: () => setHoja('borrar') },
+          ]}
+          onCerrar={cerrar}
+        />
+      )}
+      {hoja === 'editar' && <FormPartido partido={partido} jornadaInicial={partido.jornada ?? 1} onCerrar={cerrar} />}
+      {hoja === 'vivo' && enVivo && <ConfirmarQuitarVivo vivo={enVivo} onCerrar={cerrar} />}
+      {hoja === 'aplazar' && (
+        <Confirmar
+          titulo="¿Aplazar el partido?"
+          confirmar="Aplazar partido"
+          onConfirmar={async () => {
+            await modificarTorneo(torneo.id, (t) => {
+              if (vigente(t, partido.id).estado !== 'programado') throw new ErrorValidacion('El partido cambió en otra sesión y ya no se puede aplazar. Cierra y revísalo.')
+              return { partidos: t.partidos.map((p) => (p.id === partido.id ? { ...p, estado: 'aplazado', fecha: '' } : p)) }
+            })
+            avisar('Partido aplazado')
+          }}
+          onCerrar={cerrar}
+        >
+          <p>{partido.fase === 'liguilla' ? 'Conserva su llave' : `Se conserva la jornada ${partido.jornada}`} y queda con fecha por definir.</p>
+        </Confirmar>
+      )}
+      {hoja === 'borrar' && (
+        <Confirmar
+          titulo={publicado ? '¿Borrar el partido y su resultado?' : '¿Borrar el partido?'}
+          confirmar="Borrar partido"
+          destructiva
+          onConfirmar={async () => {
+            await modificarTorneo(torneo.id, (t) => {
+              const actual = t.partidos.find((p) => p.id === partido.id)
+              if (actual && !publicado && estaPublicado(actual)) throw new ErrorValidacion('Otra sesión publicó el resultado de este partido. Cierra y revísalo antes de borrarlo.')
+              return { partidos: t.partidos.filter((p) => p.id !== partido.id) }
+            })
+            avisar('Partido borrado')
+          }}
+          onCerrar={cerrar}
+        >
+          <p>{publicado ? 'Se quita de la tabla y de las estadísticas.' : 'Sale del calendario.'} No se puede deshacer.</p>
+          {!publicado && capturas.length > 0 && <p className="adm-alerta">Los delegados ya enviaron {cuantos(capturas.length, 'captura')} de este partido; no se podrán publicar.</p>}
+        </Confirmar>
+      )}
+    </article>
   )
 }
 
-function FormPartido({ partido, jornadaInicial, onListo }: { partido?: Partido; jornadaInicial: number; onListo: () => void }) {
+interface PropsFormPartido {
+  partido?: Partido
+  jornadaInicial: number
+  onGuardado?: (jornada: number) => void
+  onCerrar: () => void
+}
+
+function FormPartido({ partido, jornadaInicial, onGuardado, onCerrar }: PropsFormPartido) {
   const { torneo, equipo } = useTorneo()
+  const { avisar } = useAdmin()
+  // El mismo id en cada intento: si se perdió la respuesta, repetir no crea otro partido.
+  const [id] = useState(() => partido?.id ?? nuevoId('pa'))
   const [jornada, setJornada] = useState(String(jornadaInicial))
-  const [fecha, setFecha] = useState(partido?.fecha ?? '')
+  const [dia, setDia] = useState(partido?.fecha.slice(0, 10) ?? '')
+  // Las 00:00 significan "hora por definir".
+  const [hora, setHora] = useState(partido?.fecha.slice(11, 16).replace('00:00', '') ?? '')
   const [cancha, setCancha] = useState(partido?.cancha ?? '')
   const [localId, setLocalId] = useState(partido?.localId ?? '')
   const [visitanteId, setVisitanteId] = useState(partido?.visitanteId ?? '')
-  const { guardar, fallar, guardando, aviso } = useGuardado()
-  // Con resultado ya capturado no se cambian los equipos: los goles y tarjetas son de esos jugadores.
   const esLiguilla = partido?.fase === 'liguilla'
-  // En la liguilla los equipos y la jornada los define la llave.
-  const equiposFijos = !!partido && (esLiguilla || estaPublicado(partido) || partido.eventos.length > 0)
+  // Con resultado ya capturado no se cambian los equipos: los goles y tarjetas son de esos jugadores. En la liguilla los define la llave.
+  const equiposFijos = !!partido && (esLiguilla || tienePublico(partido))
+  const aplazado = partido?.estado === 'aplazado'
   const canchas = [...new Set(torneo.partidos.map((p) => p.cancha).filter(Boolean))].sort()
-  const equipos = [...torneo.equipos].sort((a, b) => a.nombre.localeCompare(b.nombre))
 
-  async function enviar(e: FormEvent) {
-    e.preventDefault()
-    if (esLiguilla) {
-      const ok = await guardar(
-        () =>
-          modificarTorneo(torneo.id, (t) => ({
-            partidos: t.partidos.map((p) =>
-              p.id === partido!.id ? { ...p, fecha, cancha: cancha.trim(), estado: p.estado === 'aplazado' && fecha ? 'programado' : p.estado } : p,
-            ),
-          })),
-        'Partido actualizado',
-      )
-      if (ok) onListo()
-      return
-    }
+  async function enviar() {
+    if (hora && !dia) throw new ErrorValidacion('Elige la fecha o quita la hora.')
+    const fecha = dia && `${dia}T${hora || '00:00'}`
+    const lugar = { fecha, cancha: cancha.trim() }
+    // Ponerle fecha a un partido aplazado lo reprograma.
+    const conLugar = (p: Partido): Partido => ({ ...p, ...lugar, estado: p.estado === 'aplazado' && fecha ? 'programado' : p.estado })
     const j = Number(jornada)
-    if (!Number.isInteger(j) || j < 1 || j > 60) return fallar('La jornada debe ser un número de 1 a 60.')
-    if (!localId || !visitanteId) return fallar('Elige a los dos equipos.')
-    if (localId === visitanteId) return fallar('Un equipo no puede jugar contra sí mismo.')
-    const otros = torneo.partidos.filter((p) => p.fase === 'regular' && p.id !== partido?.id)
-    // A una vuelta, cada pareja se enfrenta una sola vez en la fase regular.
-    const repetido = otros.find((p) => juegaEn(p, localId) && juegaEn(p, visitanteId))
-    if (repetido) return fallar(`Ese partido ya existe en la jornada ${repetido.jornada}.`)
-    const ocupado = [localId, visitanteId].find((id) => otros.some((p) => p.jornada === j && juegaEn(p, id)))
-    if (ocupado) return fallar(`${equipo(ocupado).nombre} ya tiene partido en la jornada ${j}.`)
-
-    const datos = { jornada: j, fecha, cancha: cancha.trim(), localId, visitanteId }
-    const ok = await guardar(
-      () =>
-        modificarTorneo(torneo.id, (t) => ({
-          partidos: partido
-            ? t.partidos.map((p) => {
-                if (p.id !== partido.id) return p
-                // Ponerle fecha a un partido aplazado lo reprograma.
-                const estado: EstadoPartido = p.estado === 'aplazado' && fecha ? 'programado' : p.estado
-                return { ...p, ...datos, estado }
-              })
-            : [...t.partidos, { id: nuevoId('pa'), fase: 'regular', estado: 'programado', eventos: [], ...datos }],
-        })),
-      partido ? 'Partido actualizado' : 'Partido agregado',
-    )
-    if (ok) onListo()
+    if (!esLiguilla) {
+      if (!Number.isInteger(j) || j < 1 || j > 60) throw new ErrorValidacion('La jornada debe ser un número de 1 a 60.')
+      if (!localId || !visitanteId) throw new ErrorValidacion('Elige a los dos equipos.')
+      if (localId === visitanteId) throw new ErrorValidacion('Un equipo no puede jugar contra sí mismo.')
+      validarCruce(torneo, { id, jornada: j, localId, visitanteId })
+    }
+    await modificarTorneo(torneo.id, (t) => {
+      const actual = partido ? vigente(t, id) : t.partidos.find((p) => p.id === id)
+      if (esLiguilla) return { partidos: t.partidos.map((p) => (p.id === id ? conLugar(p) : p)) }
+      const datos = { jornada: j, localId, visitanteId }
+      validarCruce(t, { id, ...datos })
+      if (actual && tienePublico(actual) && (actual.localId !== localId || actual.visitanteId !== visitanteId))
+        throw new ErrorValidacion('Este partido ya tiene resultado; no se pueden cambiar sus equipos.')
+      return {
+        partidos: actual
+          ? t.partidos.map((p) => (p.id === id ? conLugar({ ...p, ...datos }) : p))
+          : [...t.partidos, { id, fase: 'regular', estado: 'programado', eventos: [], ...datos, ...lugar }],
+      }
+    })
+    avisar(partido ? (aplazado && fecha ? 'Partido reprogramado' : 'Partido actualizado') : 'Partido agregado')
+    if (!esLiguilla) onGuardado?.(j)
   }
 
   return (
-    <form className="tarjeta formulario" onSubmit={enviar}>
-      <h3 className="formulario-titulo">{partido ? (partido.estado === 'aplazado' ? 'Reprogramar partido' : 'Editar partido') : 'Nuevo partido'}</h3>
-      <div className="campos">
-        <label className="campo">
-          <span>Local</span>
-          <select value={localId} onChange={(e) => setLocalId(e.target.value)} disabled={equiposFijos} required>
-            <option value="">Elige equipo</option>
-            {equipos.map((eq) => (
-              <option key={eq.id} value={eq.id}>
-                {eq.nombre}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="campo">
-          <span>Visitante</span>
-          <select value={visitanteId} onChange={(e) => setVisitanteId(e.target.value)} disabled={equiposFijos} required>
-            <option value="">Elige equipo</option>
-            {equipos.map((eq) => (
-              <option key={eq.id} value={eq.id}>
-                {eq.nombre}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!esLiguilla && (
-        <label className="campo campo-corto">
+    <HojaForm
+      titulo={partido ? (aplazado ? 'Reprogramar partido' : 'Editar partido') : 'Agregar partido'}
+      guardar={partido ? 'Guardar cambios' : 'Agregar partido'}
+      onEnviar={enviar}
+      onCerrar={onCerrar}
+    >
+      {equiposFijos ? (
+        <p>
+          <strong>
+            {equipo(localId).nombre} vs. {equipo(visitanteId).nombre}
+          </strong>
+          <br />
+          {esLiguilla ? 'Los equipos los define la llave.' : 'Ya tiene resultado: los equipos no se pueden cambiar.'}
+        </p>
+      ) : (
+        <>
+          <label className="hoja-campo">
+            <span>Local</span>
+            <select value={localId} onChange={(e) => setLocalId(e.target.value)}>
+              <option value="">Elige equipo</option>
+              <OpcionesEquipo />
+            </select>
+          </label>
+          <label className="hoja-campo">
+            <span>Visitante</span>
+            <select value={visitanteId} onChange={(e) => setVisitanteId(e.target.value)}>
+              <option value="">Elige equipo</option>
+              <OpcionesEquipo />
+            </select>
+          </label>
+        </>
+      )}
+      {!esLiguilla && (
+        <label className="hoja-campo">
           <span>Jornada</span>
-          <input type="number" inputMode="numeric" min={1} max={60} value={jornada} onChange={(e) => setJornada(e.target.value)} required />
+          <input type="number" inputMode="numeric" min={1} max={60} value={jornada} onChange={(e) => setJornada(e.target.value)} />
         </label>
-        )}
-        <label className="campo">
-          <span>Fecha y hora</span>
-          <input type="datetime-local" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+      )}
+      <div className="adm-par adm-par-fecha">
+        <label className="hoja-campo">
+          <span>Fecha</span>
+          <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} />
         </label>
-        <label className="campo">
-          <span>Cancha</span>
-          <input value={cancha} onChange={(e) => setCancha(e.target.value)} list="canchas" maxLength={40} placeholder="Ej. Cancha 1" />
-          <datalist id="canchas">
-            {canchas.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
+        <label className="hoja-campo">
+          <span>Hora</span>
+          <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
         </label>
       </div>
-      {!fecha && <p className="nota">Sin fecha, el partido aparece como “Fecha por definir”.</p>}
-      {aviso}
-      <div className="acciones">
-        <button type="submit" className="boton" disabled={guardando}>
-          {partido ? 'Guardar' : 'Agregar partido'}
-        </button>
-        <button type="button" className="boton boton-secundario" onClick={onListo}>
-          Cancelar
-        </button>
-      </div>
-    </form>
+      <label className="hoja-campo">
+        <span>Cancha</span>
+        <input value={cancha} onChange={(e) => setCancha(e.target.value)} list="canchas" maxLength={40} placeholder="Ej. Cancha 1" />
+        <datalist id="canchas">
+          {canchas.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </label>
+      {!dia ? (
+        <p className="adm-nota">Sin fecha, el partido aparece como “Fecha por definir”.</p>
+      ) : (
+        !hora && <p className="adm-nota">Sin hora, aparece solo la fecha.</p>
+      )}
+    </HojaForm>
   )
 }

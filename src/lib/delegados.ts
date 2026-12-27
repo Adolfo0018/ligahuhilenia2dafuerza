@@ -1,13 +1,11 @@
 import {
   collection,
-  deleteDoc,
   deleteField,
   doc,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
   where,
   type DocumentData,
 } from 'firebase/firestore'
@@ -27,15 +25,27 @@ function base() {
   return db
 }
 
-const milisegundos = (valor: unknown) => (valor as { toMillis?: () => number } | undefined)?.toMillis?.()
+const CUENTA_BORRADA = 'Esta cuenta ya no existe: se borró en otra sesión.'
 
-/** Escucha una colección filtrada por igualdad. Con `filtros` en null no consulta nada (por ejemplo, sin torneo). */
-function useConsulta<T>(ruta: string, filtros: Record<string, string> | null, convertir: (id: string, d: DocumentData) => T) {
-  return useConsultaConError(ruta, filtros, convertir).datos
+/** Cambia un documento sin mostrarlo como hecho hasta que el servidor confirma; `falta` explica que ya no existe. */
+function cambiarSiExiste(coleccion: string, id: string, falta: string, cambio: Record<string, unknown>) {
+  return escribir(async (tx) => {
+    const ref = doc(base(), coleccion, id)
+    if (!(await tx.get(ref)).exists()) throw new ErrorValidacion(falta)
+    tx.update(ref, cambio)
+  })
 }
 
-/** Si la consulta falla, `datos` queda vacío y `error` en true, para no confundir "no hay" con "no se pudo leer". */
-function useConsultaConError<T>(ruta: string, filtros: Record<string, string> | null, convertir: (id: string, d: DocumentData) => T) {
+const milisegundos = (valor: unknown) => (valor as { toMillis?: () => number } | undefined)?.toMillis?.()
+
+/** `datos` es null mientras carga. Si la consulta falla queda vacío y `error` en true, para no confundir "no hay" con "no se pudo leer". */
+export interface Consulta<T> {
+  datos: T[] | null
+  error: boolean
+}
+
+/** Escucha una colección filtrada por igualdad. Con `filtros` en null no consulta nada (por ejemplo, sin torneo). */
+function useConsultaConError<T>(ruta: string, filtros: Record<string, string> | null, convertir: (id: string, d: DocumentData) => T): Consulta<T> {
   const [datos, setDatos] = useState<T[] | null>(null)
   const [error, setError] = useState(false)
   const clave = JSON.stringify([ruta, filtros])
@@ -73,7 +83,7 @@ export function escucharUsuario(uid: string, alCambiar: (u: Usuario | null) => v
 
 /** Todas las cuentas; solo el administrador puede leerlas. */
 export function useUsuarios() {
-  return useConsulta('usuarios', {}, aUsuario)
+  return useConsultaConError('usuarios', {}, aUsuario)
 }
 
 /** Ficha de una cuenta recién registrada: queda pendiente hasta que el administrador le asigna un equipo. */
@@ -82,16 +92,16 @@ export async function solicitarCuenta(uid: string, datos: { nombre: string; corr
 }
 
 export async function asignarEquipo(uid: string, equipoId: string, equipoNombre: string) {
-  await updateDoc(doc(base(), 'usuarios', uid), { rol: 'delegado', equipoId, equipoNombre })
+  await cambiarSiExiste('usuarios', uid, CUENTA_BORRADA, { rol: 'delegado', equipoId, equipoNombre })
 }
 
 export async function quitarAcceso(uid: string) {
-  await updateDoc(doc(base(), 'usuarios', uid), { rol: 'pendiente', equipoId: deleteField(), equipoNombre: deleteField() })
+  await cambiarSiExiste('usuarios', uid, CUENTA_BORRADA, { rol: 'pendiente', equipoId: deleteField(), equipoNombre: deleteField() })
 }
 
 /** Borra la ficha de una solicitud de cuenta rechazada; la cuenta de Authentication queda sin acceso. */
 export async function rechazarCuenta(uid: string) {
-  await deleteDoc(doc(base(), 'usuarios', uid))
+  await escribir((tx) => void tx.delete(doc(base(), 'usuarios', uid)))
 }
 
 // ---------- Capturas ----------
@@ -104,7 +114,7 @@ export function idCaptura(torneoId: string, partidoId: string, equipoId: string)
 export const aCaptura = (id: string, d: DocumentData): Captura => ({ ...(d as Omit<Captura, 'id'>), id, enviadoEn: milisegundos(d.enviadoEn) })
 
 export function useCapturas(torneoId: string | undefined) {
-  return useConsulta('capturas', torneoId ? { torneoId } : null, aCaptura)
+  return useConsultaConError('capturas', torneoId ? { torneoId } : null, aCaptura)
 }
 
 /** Las capturas de un equipo, para su delegado. */
@@ -183,7 +193,7 @@ export function venceCaptura(p: Partido, t: Torneo): number | undefined {
 const aSolicitud = (id: string, d: DocumentData): Solicitud => ({ ...(d as Omit<Solicitud, 'id'>), id, creadoEn: milisegundos(d.creadoEn) })
 
 export function useSolicitudes(torneoId: string | undefined) {
-  return useConsulta('solicitudes', torneoId ? { torneoId } : null, aSolicitud)
+  return useConsultaConError('solicitudes', torneoId ? { torneoId } : null, aSolicitud)
 }
 
 /** Las solicitudes de un equipo, para su delegado. */
@@ -229,5 +239,5 @@ export async function borrarSolicitudes(ids: string[]) {
 
 /** El delegado ve la solicitud rechazada hasta que la descarta. */
 export async function rechazarSolicitud(id: string) {
-  await updateDoc(doc(base(), 'solicitudes', id), { estado: 'rechazada' })
+  await cambiarSiExiste('solicitudes', id, 'Esta solicitud ya se resolvió o se retiró.', { estado: 'rechazada' })
 }
