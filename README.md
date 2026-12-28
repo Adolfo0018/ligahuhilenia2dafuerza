@@ -1,6 +1,6 @@
 # Liga Huhileña · Segunda Fuerza
 
-App web para seguir la liga: **Partidos**, **Clasificación** y **Estadísticas**, para la Liga y la Copa. El documento funcional y el plan por fases están en [docs/documento-funcional-mvp.md](docs/documento-funcional-mvp.md).
+App web para seguir la liga: **Inicio**, **Partidos**, **Tabla** y **Estadísticas**, para la Liga y la Copa. El documento funcional y el plan por fases están en [docs/documento-funcional-mvp.md](docs/documento-funcional-mvp.md).
 
 ## Estado
 
@@ -34,15 +34,29 @@ El panel del administrador tiene siete secciones, que se cambian desde **Seccion
 
 Las capturas a medias se guardan solo en la memoria de la página: se conservan al cambiar de sección y se pierden al recargar o salir (el panel avisa antes). Las pruebas del panel están en `pruebas/`.
 
+### Sitio público
+
+Sus estilos están en `src/publico.css`, todos bajo `.publico`; los paneles usan `src/styles.css` y los suyos.
+
+**Qué jornada se abre** (`src/lib/situacion.ts`, siempre con la hora de Mérida, no la del teléfono): la que tiene un partido en vivo; si no, la del próximo partido por fecha; en liguilla, la ronda que falta; y si no hay nada por jugar, la última disputada. La que elige el visitante se respeta.
+
+**Partidos sin resultado.** Si ya pasó la hora de un partido programado y no hay marcador en vivo, dice «Resultado pendiente». Aplazado y En revisión conservan su estado. No existe un estado de partido cancelado. Es solo presentación: el dato guardado no cambia.
+
+**Marcador en vivo.** El minuto sale del periodo que marcó el delegado: hasta 45, luego 45+1 a 45+10 y «45+»; igual en el segundo tiempo. Un tiempo que lleva más de 2 horas abierto (45 minutos más 75 de margen, que cubren el tiempo extra y los penales de la final) o un descanso de más de 2 h 15 min desde el inicio dice «Marcador sin actualizar» y deja de contar como en vivo; no depende de los goles y nunca se da por terminado. Sin conexión, el reloj se detiene y se avisa la hora de la última actualización. La duración de cada tiempo está en `src/data/liga.json`.
+
+**Secciones ocultas.** Mientras no se sabe qué ocultó el administrador (cargando o con error) no se muestra ninguna sección. Un enlace a algo oculto ofrece ir a una sección visible. Ocultar **Liguilla** la quita de Tabla, incluidos el campeón y el global de cada llave; sus partidos se siguen viendo en Partidos e Inicio, porque son de esa sección. Para ocultarlos hay que ocultar **Partidos**. Inicio aparece si está visible Partidos, la tabla general o los goleadores.
+
+**Direcciones.** `?torneo=…&ver=inicio|partidos|clasificacion|estadisticas`, más `partido`, `jornada`, `ronda`, `apartado`, `fase` y `por`. Las anteriores (`ver` y `jornada`) siguen funcionando. La descripción y la imagen que muestran WhatsApp y las redes están en `index.html` y son iguales para todo el sitio: una por partido necesitaría generar páginas en el servidor. Si cambia el dominio, actualiza ahí la dirección de la imagen.
+
 ### Publicidad por jornada y por liguilla
 
-En el panel, sección **Publicidad**: elige la jornada o la ronda de liguilla (cuartos, semifinales o final) y ve si el espacio de **patrocinador oficial** está libre u ocupado y qué **anuncios regulares** tiene. Cada anuncio se crea como borrador (negocio, tipo, logo, mensaje, enlace, vigencia, importe y estado de pago), se previsualiza y se publica aparte: marcar "Pagado" no lo publica. Solo se ven en el sitio los publicados dentro de su vigencia; el oficial va debajo del título de la jornada o de la ronda y los regulares después de sus partidos. Cada ronda de liguilla es un espacio propio (la final se destaca un poco más) y se puede vender antes de generar la ronda: aparece cuando la ronda tiene partidos. Cada jornada o ronda solo puede tener un patrocinador oficial (se valida en una transacción, aunque dos administradores guarden a la vez). "Copiar a otra jornada o ronda" crea una copia como borrador con su propia vigencia y su pago pendiente.
+En el panel, sección **Publicidad**: elige la jornada o la ronda de liguilla (cuartos, semifinales o final) y ve si el espacio de **patrocinador oficial** está libre u ocupado y qué **anuncios regulares** tiene. Cada anuncio se crea como borrador (negocio, tipo, logo, mensaje, enlace, vigencia, importe y estado de pago), se previsualiza y se publica aparte: marcar "Pagado" no lo publica. Solo se ven en el sitio los publicados dentro de su vigencia; el oficial va debajo del título de la jornada o de la ronda, en sus partidos y en Inicio cuando es la que toca; los regulares, después de los partidos, en cada partido y al final de Tabla y Estadísticas. La vista previa del panel enseña el contenido con el aspecto del panel. Cada ronda de liguilla es un espacio propio (la final se destaca un poco más) y se puede vender antes de generar la ronda: aparece cuando la ronda tiene partidos. Cada jornada o ronda solo puede tener un patrocinador oficial (se valida en una transacción, aunque dos administradores guarden a la vez). "Copiar a otra jornada o ronda" crea una copia como borrador con su propia vigencia y su pago pendiente.
 
 Los logos son archivos WebP en [src/assets/publicidad](src/assets/publicidad/LEEME.md); agregar uno requiere desplegar. La publicidad no suma lecturas al sitio: viaja dentro del documento del torneo que ya se lee.
 
 ### Lecturas
 
-El sitio público descarga solo el torneo en curso. Los terminados se descargan al tocar **Torneos anteriores**, al abrir un enlace a uno de ellos o si no hay ninguno en curso. El panel del administrador los trae todos.
+El sitio público descarga solo el torneo en curso. Los terminados se descargan al tocar **Torneos → Ver torneos anteriores**, al abrir un enlace a uno de ellos o si no hay ninguno en curso. El panel del administrador los trae todos. Una visita abre tres escuchas (torneo, configuración y marcadores en vivo) y un conteo de terminados; Inicio, los partidos y las estadísticas se calculan con eso, sin leer más.
 
 ### Respaldo
 
@@ -80,4 +94,4 @@ npm run dev
 
 ## Personalizar
 
-El nombre, la división, el logo (`public/img/logo.jpg`) y los colores de la liga están en `src/data/liga.json`.
+El nombre, la división, los logos, los colores, la zona horaria y los minutos por tiempo de la liga están en `src/data/liga.json`. Si cambias `public/img/logo.jpg`, genera también `logo-192.webp` (sitio público) e `icono-64.png` (pestaña del navegador).

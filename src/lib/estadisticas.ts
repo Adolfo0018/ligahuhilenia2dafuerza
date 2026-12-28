@@ -42,6 +42,36 @@ export function asistencias(t: Torneo, filtro: FiltroFase): FilaJugador[] {
   return contarPorJugador(t, filtro, (e) => (e.tipo === 'gol' ? e.asistenciaId : undefined))
 }
 
+export interface ResumenRegistros {
+  /** Partidos publicados en la fase. */
+  partidos: number
+  /** Goles anotados, con autogoles y sin contar los 2-0 administrativos. */
+  goles: number
+  sinAutor: number
+  asistencias: number
+  tarjetas: number
+}
+
+/** Qué tan completos están los registros de la fase, para no presentar como cero lo que nadie anotó. */
+export function resumenRegistros(t: Torneo, filtro: FiltroFase): ResumenRegistros {
+  const ids = new Set(t.jugadores.map((j) => j.id))
+  const partidos = partidosDe(t, filtro)
+  const eventos = partidos.flatMap((p) => p.eventos)
+  const goles = eventos.filter((e) => e.tipo === 'gol')
+  return {
+    partidos: partidos.length,
+    goles: goles.length,
+    sinAutor: goles.filter((e) => !e.autogol && !(e.jugadorId && ids.has(e.jugadorId))).length,
+    asistencias: goles.filter((e) => e.asistenciaId).length,
+    tarjetas: eventos.length - goles.length,
+  }
+}
+
+/** La fase que se abre sola: con liguilla se cuenta todo el torneo, para no dejar fuera lo más reciente. */
+export function faseInicial(t: Torneo): FiltroFase {
+  return t.estado !== 'regular' && t.partidos.some((p) => p.fase === 'liguilla') ? 'todo' : 'regular'
+}
+
 export interface Tarjetas {
   amarillas: number
   rojas: number

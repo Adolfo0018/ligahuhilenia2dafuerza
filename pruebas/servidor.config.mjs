@@ -23,15 +23,18 @@ const SDK = `import * as fs from '@firebase/firestore'
 const c = window.__consumo = { escuchas: 0, abiertas: 0, documentos: 0, conteos: 0, detalle: [] }
 export const { addDoc, collection, deleteDoc, deleteField, doc, getDocFromServer, getDocsFromServer, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch, initializeFirestore, connectFirestoreEmulator } = fs
 export const getCountFromServer = (...a) => { c.conteos++; return fs.getCountFromServer(...a) }
-export const onSnapshot = (ref, ok, mal) => { c.escuchas++; c.abiertas++; const ruta = ref.path ?? ref._query.path.toString()
-  const fin = fs.onSnapshot(ref, (s) => { const n = s.docChanges ? s.docChanges().length : 1; c.documentos += n; c.detalle.push(ruta + ':' + n); ok(s) }, mal)
+export const onSnapshot = (ref, ...a) => { c.escuchas++; c.abiertas++; const ruta = ref.path ?? ref._query.path.toString(), opciones = typeof a[0] === 'function' ? {} : a.shift(), [ok, mal] = a; let ultimo
+  // Con includeMetadataChanges llegan avisos de conexión que no traen documentos: solo se cuenta lo que cambió.
+  const fin = fs.onSnapshot(ref, opciones, (s) => { let n; if (s.docChanges) n = s.docChanges().length; else { const datos = JSON.stringify(s.data() ?? null); n = Number(!opciones.includeMetadataChanges || (!s.metadata.fromCache && datos !== ultimo)); if (n) ultimo = datos } c.documentos += n; if (n || !opciones.includeMetadataChanges) c.detalle.push(ruta + ':' + n)
+    // Carga lenta: window.__retener detiene la entrega de una ruta hasta que la prueba la suelta.
+    if (window.__retener === ruta) (window.__retenidos ??= []).push(() => ok(s)); else ok(s) }, mal)
   return () => { c.abiertas--; fin() } }`
 export default {
   root, configFile: false, cacheDir: tmpdir() + '/ot002-vite-' + (process.env.UI ?? 5190), server: { host: '127.0.0.1', port: Number(process.env.UI ?? 5190), strictPort: true, fs: { strict: false }, hmr: false, watch: null },
   plugins: [{
     name: 'emulador', enforce: 'pre',
     resolveId: (id) => (id === '/@sdk' ? '\0sdk' : undefined),
-    transform(codigo, id) { if (id.replaceAll('\\', '/').includes('/src/')) return codigo.replace(/from 'firebase\/firestore'/, "from '/@sdk'") },
+    transform(codigo, id) { if (id.replaceAll('\\', '/').includes('/src/')) { if (process.env.SIN_ESTRICTO && id.includes('/src/main.tsx')) codigo = codigo.replace(/<\/?StrictMode>/g, ''); return codigo.replace(/from 'firebase\/firestore'/, "from '/@sdk'") } },
     load(id) {
       const ruta = id.replaceAll('\\', '/').split('?')[0]
       if (id === '\0sdk') return SDK

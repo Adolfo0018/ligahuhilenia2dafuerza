@@ -56,8 +56,9 @@ export function aTorneo(id: string, d: DocumentData, privado?: DocumentData): To
  * Escucha los torneos en tiempo real: al publicar un resultado, la vista se actualiza sin recargar (RNF-004).
  * Sin `todos` descarga solo el que está en curso: cada torneo pesa decenas de KB y los terminados casi nadie los abre.
  * Con `conPrivados` (solo el panel del administrador) agrega los datos reservados y espera a tener ambas partes.
+ * Con `confirmar` (sitio público) espera a que responda el servidor: sin conexión, una lista vacía no quiere decir que no haya torneos.
  */
-export function escucharTorneos(todos: boolean, conPrivados: boolean, alCambiar: (torneos: Torneo[]) => void, alFallar: (error: Error) => void) {
+export function escucharTorneos(todos: boolean, conPrivados: boolean, alCambiar: (torneos: Torneo[]) => void, alFallar: (error: Error) => void, confirmar = false) {
   const torneos = collection(base(), TORNEOS)
   let publicos: DocumentSnapshot[] | undefined
   let privados = conPrivados ? undefined : new Map<string, DocumentData>()
@@ -75,7 +76,9 @@ export function escucharTorneos(todos: boolean, conPrivados: boolean, alCambiar:
   const dejar = [
     onSnapshot(
       todos ? torneos : query(torneos, where('estado', 'in', ['regular', 'liguilla'])),
+      { includeMetadataChanges: confirmar },
       (snap) => {
+        if (confirmar && (publicos ? !snap.docChanges().length : snap.metadata.fromCache)) return
         publicos = snap.docs
         avisar()
       },

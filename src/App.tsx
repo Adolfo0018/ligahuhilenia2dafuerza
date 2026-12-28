@@ -1,34 +1,50 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { Encabezado } from './components/Encabezado'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { AvisoConexion, NarradorEnVivo } from './components/Avisos'
+import { CambiarTorneo, Encabezado } from './components/Encabezado'
 import { NavSecciones } from './components/NavSecciones'
 import { PiePagina } from './components/PiePagina'
+import { liga } from './data'
 import { ProveedorTorneo } from './lib/contexto'
-import { ProveedorEnVivo } from './lib/envivo'
-import { seVe, useConfigSitio, type ConfigSitio } from './lib/sitio'
-import { totalJornadas } from './lib/partidos'
+import { nombreLiga } from './lib/formato'
+import { esLiguilla, nombreEspacio } from './lib/publicidad'
+import { Enlace, ProveedorRuta, useRuta, VISTAS, type Ruta, type Vista } from './lib/ruta'
+import { espaciosDe } from './lib/situacion'
+import { seVe, useConfigPublica, type ConfigSitio } from './lib/sitio'
 import { useHayTerminados, useTorneos } from './lib/torneos'
-import { PaginaClasificacion } from './pages/PaginaClasificacion'
-import { PaginaEstadisticas } from './pages/PaginaEstadisticas'
+import { ProveedorVivos, useVivos } from './lib/vivos'
+import { PaginaClasificacion, VISTAS_TABLA } from './pages/PaginaClasificacion'
+import { APARTADOS, PaginaEstadisticas } from './pages/PaginaEstadisticas'
+import { PaginaInicio } from './pages/PaginaInicio'
+import { PaginaPartido } from './pages/PaginaPartido'
 import { PaginaPartidos } from './pages/PaginaPartidos'
+import './publico.css'
+import type { Torneo } from './types'
 
 // El panel (con Authentication) se descarga solo al abrir /admin.
 const PaginaAdmin = lazy(() => import('./admin/PaginaAdmin').then((m) => ({ default: m.PaginaAdmin })))
 
-type Seccion = 'partidos' | 'clasificacion' | 'estadisticas'
+const NOMBRES: Record<Vista, string> = { inicio: 'Inicio', partidos: 'Partidos', clasificacion: 'Tabla', estadisticas: 'Estadísticas' }
 
-const SECCIONES: { id: Seccion; nombre: string }[] = [
-  { id: 'partidos', nombre: 'Partidos' },
-  { id: 'clasificacion', nombre: 'Clasificación' },
-  { id: 'estadisticas', nombre: 'Estadísticas' },
-]
+/** Inicio resume otras secciones: se ve si el administrador dejó visible al menos una de las que resume. */
+const visible = (config: ConfigSitio, vista: Vista) =>
+  vista === 'inicio' ? seVe(config, 'partidos') || seVe(config, 'clasificacion.tabla') || seVe(config, 'estadisticas.goleadores') : seVe(config, vista)
 
-function leerUrl() {
-  const q = new URLSearchParams(window.location.search)
-  return {
-    torneoId: q.get('torneo') ?? '',
-    seccion: SECCIONES.find((s) => s.id === q.get('ver'))?.id ?? 'partidos',
-    jornada: Number(q.get('jornada')),
+/** Por qué no se puede abrir lo que pide la dirección, o null si se puede. */
+function problemaDe(ruta: Ruta, torneo: Torneo, config: ConfigSitio): string | null {
+  if (ruta.desconocida) return 'Esta dirección no corresponde a ninguna página del sitio.'
+  if (ruta.torneo && ruta.torneo !== torneo.id) return 'Ese torneo no está disponible.'
+  if (!visible(config, ruta.ver)) return 'Esta sección no está disponible por ahora.'
+  const existe = !ruta.espacio || espaciosDe(torneo).includes(ruta.espacio)
+  if (ruta.ver === 'partidos') {
+    if (ruta.partido && !torneo.partidos.some((p) => p.id === ruta.partido)) return 'Ese partido no está en este torneo.'
+    if (!existe) return 'Esa jornada o ronda no está en este torneo.'
   }
+  if (ruta.ver === 'clasificacion' && ruta.espacio && !(existe && esLiguilla(ruta.espacio) && ruta.apartado === 'liguilla')) return 'Esa ronda no está en este torneo.'
+  if (ruta.apartado && (ruta.ver === 'clasificacion' || ruta.ver === 'estadisticas')) {
+    const apartado = (ruta.ver === 'clasificacion' ? VISTAS_TABLA : APARTADOS).find((a) => a.id === ruta.apartado)
+    if (!apartado || !seVe(config, `${ruta.ver}.${apartado.id}` as Parameters<typeof seVe>[1])) return 'Este apartado no está disponible por ahora.'
+  }
+  return null
 }
 
 export default function App() {
@@ -47,7 +63,7 @@ export default function App() {
 function useTardando(cargando: boolean): boolean {
   const [tardando, setTardando] = useState(false)
   useEffect(() => {
-    if (!cargando) return
+    if (!cargando) return setTardando(false)
     const temporizador = setTimeout(() => setTardando(true), 8000)
     return () => clearTimeout(temporizador)
   }, [cargando])
@@ -55,97 +71,136 @@ function useTardando(cargando: boolean): boolean {
 }
 
 function SitioPublico() {
-  const [inicio] = useState(leerUrl)
+  const { ruta, ir } = useRuta()
+  const [inicial] = useState(ruta)
   const [verTodos, setVerTodos] = useState(false)
-  const carga = useTorneos({ todos: verTodos, id: inicio.torneoId })
+  const [intento, setIntento] = useState({ torneos: 0, config: 0 })
+  const carga = useTorneos({ todos: verTodos, id: inicial.torneo, publico: true, intento: intento.torneos })
+  const { config, error: errorConfig } = useConfigPublica(intento.config)
   const hayTerminados = useHayTerminados()
-  const cargaConfig = useConfigSitio()
-  const [torneoId, setTorneoId] = useState(inicio.torneoId)
-  // La jornada elegida es de un torneo concreto; '' = venía en un enlace sin torneo y vale para el que se abra.
-  const [eleccion, setEleccion] = useState({ torneo: inicio.torneoId, jornada: inicio.jornada })
-  const [elegida, setSeccion] = useState<Seccion>(inicio.seccion)
-  // Mientras llega la configuración no se muestra nada, para no enseñar por un instante lo que el administrador ocultó.
-  const config: ConfigSitio | null = cargaConfig.estado === 'listo' ? cargaConfig.config : null
-  const torneos = carga.estado === 'listo' && config ? carga.torneos : []
-  const torneo = torneos.find((t) => t.id === torneoId) ?? torneos[0]
-  // Los terminados se descargan solo si alguien los pide.
-  const onAnteriores = hayTerminados && !verTodos && torneos.every((t) => t.estado !== 'terminado') ? () => setVerTodos(true) : undefined
-  const tardando = useTardando(carga.estado === 'cargando' || !config)
-  const secciones = config ? SECCIONES.filter((s) => seVe(config, s.id)) : []
-  // Si la sección del enlace está oculta, se abre la primera visible.
-  const seccion = secciones.find((s) => s.id === elegida)?.id ?? secciones[0]?.id ?? 'partidos'
 
-  const jornada =
-    torneo &&
-    (!eleccion.torneo || eleccion.torneo === torneo.id) &&
-    Number.isInteger(eleccion.jornada) &&
-    eleccion.jornada >= 1 &&
-    eleccion.jornada <= totalJornadas(torneo)
-      ? eleccion.jornada
-      : null
+  const torneos = carga.estado === 'listo' ? carga.torneos : []
+  const torneo = torneos.find((t) => t.id === ruta.torneo) ?? torneos[0]
+  const sinTorneos = carga.estado === 'error'
+  const fallo = sinTorneos || errorConfig || (carga.estado === 'listo' && !!carga.error)
+  const tardando = useTardando(carga.estado === 'cargando' || (!config && !errorConfig))
+  // Solo se vuelve a escuchar lo que falló.
+  const reintentar = () =>
+    setIntento((n) => ({ torneos: n.torneos + Number(sinTorneos || (carga.estado === 'listo' && !!carga.error)), config: n.config + Number(errorConfig) }))
 
-  function cambiarTorneo(id: string) {
-    setTorneoId(id)
-    setEleccion({ torneo: id, jornada: 0 })
-  }
-
-  // La URL guarda el torneo, la sección y la jornada elegida, así un enlace compartido abre lo mismo.
-  useEffect(() => {
-    if (!torneo) return
-    const q = new URLSearchParams({ torneo: torneo.id, ver: seccion })
-    if (seccion === 'partidos' && jornada) q.set('jornada', String(jornada))
-    window.history.replaceState(null, '', `${window.location.pathname}?${q}`)
-  }, [torneo?.id, seccion, jornada])
-
-  if (!torneo) {
-    const mensaje =
-      carga.estado === 'cargando' || !config
+  // Mientras no se sepa qué ocultó el administrador no se muestra ninguna sección ni el enlace al panel.
+  if (!config || !torneo) {
+    const error = sinTorneos || (!config && errorConfig)
+    const mensaje = error
+      ? 'No se pudo cargar la información de la liga. Revisa tu conexión e intenta de nuevo.'
+      : carga.estado === 'cargando' || !config
         ? tardando
           ? 'Está tardando más de lo normal. Revisa tu conexión; la información aparecerá en cuanto se conecte.'
           : 'Cargando la información de la liga…'
-        : carga.estado === 'error'
-          ? 'No se pudo cargar la información. Revisa tu conexión e intenta de nuevo.'
-          : 'La liga todavía no publica ningún torneo.'
+        : 'La liga todavía no publica ningún torneo.'
     return (
-      <>
-        <Encabezado torneos={[]} onCambiar={setTorneoId} />
-        <main className="contenido">
-          <p className="vacio" role="status">
-            {mensaje}
-          </p>
-        </main>
-        <PiePagina acceso={!config || seVe(config, 'acceso')} />
-      </>
+      <Marco encabezado={<Encabezado />} acceso={!!config && seVe(config, 'acceso')}>
+        <div className="vacio" role="status">
+          <p>{mensaje}</p>
+          {error && (
+            <button type="button" className="boton-fuerte" onClick={reintentar}>
+              Reintentar
+            </button>
+          )}
+        </div>
+      </Marco>
     )
   }
 
-  if (!secciones.length) {
-    return (
-      <ProveedorTorneo torneo={torneo}>
-        <Encabezado torneos={torneos} actual={torneo} onCambiar={cambiarTorneo} onAnteriores={onAnteriores} />
-        <main className="contenido">
-          <p className="vacio" role="status">
-            Por ahora la liga no tiene información publicada en el sitio.
-          </p>
-        </main>
-        <PiePagina acceso={seVe(config!, 'acceso')} />
-      </ProveedorTorneo>
-    )
-  }
-
+  // Los terminados se descargan solo si alguien los pide.
+  const onAnteriores = hayTerminados && !verTodos && torneos.every((t) => t.estado !== 'terminado') ? () => setVerTodos(true) : undefined
   return (
-    <ProveedorTorneo torneo={torneo}>
-      <ProveedorEnVivo torneoId={torneo.estado === 'terminado' ? undefined : torneo.id}>
-      <Encabezado torneos={torneos} actual={torneo} onCambiar={cambiarTorneo} onAnteriores={onAnteriores} />
-      {secciones.length > 1 && <NavSecciones secciones={secciones} actual={seccion} onCambiar={setSeccion} />}
-      {/* La clave reinicia filtros y jornada al cambiar de torneo. */}
-      <main className="contenido" key={torneo.id}>
-        {seccion === 'partidos' && <PaginaPartidos jornada={jornada} onJornada={(n) => setEleccion({ torneo: torneo.id, jornada: n ?? 0 })} />}
-        {seccion === 'clasificacion' && <PaginaClasificacion config={config!} />}
-        {seccion === 'estadisticas' && <PaginaEstadisticas config={config!} />}
-      </main>
-      <PiePagina acceso={seVe(config!, 'acceso')} />
-      </ProveedorEnVivo>
-    </ProveedorTorneo>
+    <ProveedorRuta torneo={torneo.id} ir={ir}>
+      <ProveedorTorneo torneo={torneo}>
+        {/* La clave reinicia los marcadores y los filtros al cambiar de torneo. */}
+        <ProveedorVivos key={torneo.id} torneo={torneo}>
+          <Contenido ruta={ruta} torneo={torneo} config={config} fallo={fallo} onReintentar={reintentar}>
+            <CambiarTorneo torneos={torneos} actual={torneo} onAnteriores={onAnteriores} />
+          </Contenido>
+        </ProveedorVivos>
+      </ProveedorTorneo>
+    </ProveedorRuta>
+  )
+}
+
+function Marco({ encabezado, acceso, children }: { encabezado: ReactNode; acceso: boolean; children: ReactNode }) {
+  return (
+    <div className="publico">
+      {encabezado}
+      <main tabIndex={-1}>{children}</main>
+      <PiePagina acceso={acceso} />
+    </div>
+  )
+}
+
+interface Props {
+  ruta: Ruta
+  torneo: Torneo
+  config: ConfigSitio
+  fallo: boolean
+  onReintentar: () => void
+  /** El cambio de torneo. */
+  children: ReactNode
+}
+
+function Contenido({ ruta, torneo, config, fallo, onReintentar, children }: Props) {
+  const { vigente } = useVivos()
+  const secciones = VISTAS.filter((v) => visible(config, v)).map((id) => ({ id, nombre: NOMBRES[id] }))
+  // Entrar sin elegir nada nunca es un error: si Inicio está oculto se abre la primera sección visible.
+  const ver = ruta.ver === 'inicio' && !ruta.desconocida ? secciones[0]?.id : ruta.ver
+  const actual = { ...ruta, ver: ver ?? ruta.ver }
+  const problema = ver ? problemaDe(actual, torneo, config) : null
+  const partido = actual.ver === 'partidos' && ruta.partido ? torneo.partidos.find((p) => p.id === ruta.partido) : undefined
+  const seccion = problema ? undefined : ver
+
+  useEffect(() => {
+    const equipo = (id: string) => torneo.equipos.find((e) => e.id === id)?.nombre
+    const vista = partido ? `${equipo(partido.localId)} vs ${equipo(partido.visitanteId)}` : seccion && seccion !== 'inicio' ? NOMBRES[seccion] : ''
+    document.title = [vista, nombreLiga(liga)].filter(Boolean).join(' · ')
+  }, [seccion, partido, torneo])
+
+  const detalle = [
+    torneo.tipo === 'copa' ? `Copa ${torneo.nombre}` : torneo.nombre,
+    torneo.estado === 'terminado' ? 'Terminado' : vigente && seVe(config, 'partidos') ? nombreEspacio(vigente) : '',
+  ]
+  return (
+    <Marco
+      encabezado={
+        <Encabezado detalle={detalle.filter(Boolean).join(' · ')} accion={children}>
+          {secciones.length > 1 && <NavSecciones secciones={secciones} actual={seccion} />}
+        </Encabezado>
+      }
+      acceso={seVe(config, 'acceso')}
+    >
+      <AvisoConexion fallo={fallo} onReintentar={onReintentar} />
+      {seVe(config, 'partidos') && <NarradorEnVivo />}
+      {!ver ? (
+        <p className="vacio" role="status">
+          Por ahora la liga no tiene información publicada en el sitio.
+        </p>
+      ) : problema ? (
+        <div className="vacio" role="status">
+          <p>{problema}</p>
+          <Enlace className="boton-fuerte" a={{ ver: secciones[0].id }}>
+            Ir a {secciones[0].nombre}
+          </Enlace>
+        </div>
+      ) : partido ? (
+        <PaginaPartido key={partido.id} partido={partido} conLlave={seVe(config, 'clasificacion.liguilla')} />
+      ) : (
+        <>
+          {seccion === 'inicio' && <PaginaInicio config={config} />}
+          {seccion === 'partidos' && <PaginaPartidos elegido={ruta.espacio} />}
+          {seccion === 'clasificacion' && <PaginaClasificacion config={config} ruta={ruta} />}
+          {/* Cada apartado empieza con su lista recogida. */}
+          {seccion === 'estadisticas' && <PaginaEstadisticas key={`${ruta.apartado}-${ruta.fase}`} config={config} ruta={ruta} />}
+        </>
+      )}
+    </Marco>
   )
 }

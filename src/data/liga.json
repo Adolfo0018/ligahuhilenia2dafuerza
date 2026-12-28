@@ -2,6 +2,9 @@
   "nombre": "Liga Huhileña",
   "division": "Segunda Fuerza",
   "logo": "/img/logo.jpg",
+  "logoChico": "/img/logo-192.webp",
+  "zonaHoraria": "America/Merida",
+  "minutosPorTiempo": 45,
   "colores": {
     "primario": "#6c2665",
     "textoSobrePrimario": "#ffffff",

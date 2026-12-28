@@ -1,0 +1,1308 @@
+/*
+ * Sitio público (OT-004). Todo cuelga de .publico para no tocar los paneles, que usan styles.css.
+ * Colores y tipografías de marca vienen de liga.json; aquí solo se agregan los tonos propios del sitio.
+ */
+.publico {
+  --pub-oscuro: #501849;
+  --pub-dorado: #ffd05e;
+  --pub-linea: #eee9ef;
+  --pub-suave: #665d6b;
+  --pub-lila: #f3eaf5;
+  --pub-nav: 67px;
+  /* Alto que ocupa el distintivo de Netlify (197 x 64 px, fijo abajo a la derecha) si está en la página. */
+  --pub-distintivo: 0px;
+  --radio: 17px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: #261f2c;
+  font-weight: 500;
+  font-size: 15px;
+  overflow-wrap: break-word;
+}
+
+/* El sitio es claro también con el sistema en oscuro; `only` evita que el navegador lo invierta. */
+html:has(.publico) {
+  color-scheme: only light;
+  scroll-padding: 76px 0 90px;
+}
+
+/* El distintivo no se oculta ni se tapa: la barra y el final de la página suben para dejarle su franja. */
+html:has(#nl-badge-frame) .publico {
+  --pub-distintivo: 64px;
+}
+
+.publico button,
+.publico a {
+  color: var(--color-primario);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.publico button {
+  cursor: pointer;
+}
+
+.publico :is(a, button, input):focus-visible {
+  outline: 3px solid #1459ae;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.publico .cabecera :is(a, button):focus-visible {
+  outline-color: var(--pub-dorado);
+}
+
+.publico main {
+  max-width: 1090px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.publico main:focus {
+  outline: none;
+}
+
+.publico small {
+  display: block;
+  color: var(--pub-suave);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* Evita que un número o una palabra quede solo en el último renglón. */
+.publico :is(.cabecera-detalle, .duelo-equipo > span, .patrocinador-etiqueta, .partido-lugar, small, h2) {
+  text-wrap: balance;
+}
+
+/* ---------- Cabecera ---------- */
+
+.cabecera {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-top: env(safe-area-inset-top);
+  background:
+    repeating-linear-gradient(115deg, transparent 0 20px, #ffffff09 20px 38px) right / 54% 100% no-repeat,
+    linear-gradient(108deg, var(--pub-oscuro), #772b70);
+  color: #fff;
+}
+
+.cabecera-interior {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 1090px;
+  height: 94px;
+  margin: 0 auto;
+  padding: 0 16px;
+  transition: height 0.2s;
+}
+
+.cabecera-logo {
+  flex: none;
+  width: 55px;
+  height: 55px;
+  border-radius: 25%;
+  background: #fff;
+  transition:
+    width 0.2s,
+    height 0.2s;
+}
+
+.cabecera-texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.cabecera-division {
+  color: var(--pub-dorado);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.25px;
+  text-transform: uppercase;
+}
+
+.cabecera h1 {
+  font-family: var(--fuente-numeros);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.07;
+}
+
+.cabecera-detalle {
+  margin-top: 3px;
+  color: #f6e1f4;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.cabecera-compacta .cabecera-interior {
+  height: 60px;
+}
+
+.cabecera-compacta .cabecera-logo {
+  width: 40px;
+  height: 40px;
+}
+
+.cabecera-compacta .cabecera-division {
+  display: none;
+}
+
+.cabecera-compacta h1 {
+  font-size: 21px;
+}
+
+.cabecera-compacta .cabecera-detalle {
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.publico .cabecera-torneos {
+  flex: none;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid #ffffff70;
+  border-radius: 12px;
+  background: #ffffff14;
+  color: #fff;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cabecera-interior,
+  .cabecera-logo {
+    transition: none;
+  }
+}
+
+/* ---------- Navegación ---------- */
+
+.publico .nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 4;
+  display: flex;
+  padding-bottom: calc(var(--pub-distintivo) + env(safe-area-inset-bottom));
+  background: #fff;
+  box-shadow: 0 -2px 14px #25172a1a;
+}
+
+.publico .nav a {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  height: var(--pub-nav);
+  border-top: 3px solid transparent;
+  color: var(--pub-suave);
+  font-size: 12px;
+}
+
+.publico .nav a:focus-visible {
+  outline-color: #1459ae;
+  outline-offset: -4px;
+}
+
+.publico .nav a[aria-current] {
+  border-color: var(--color-primario);
+  background: linear-gradient(#f8eef8, #fff);
+  color: var(--color-primario);
+}
+
+/* ---------- Títulos, tarjetas y textos ---------- */
+
+.titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  margin: 14px 0 4px;
+}
+
+.publico h2,
+.subtitulo {
+  font-family: var(--fuente-numeros);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.07;
+}
+
+.titulo h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.titulo > a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.subtitulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 10px;
+  font-size: 21px;
+}
+
+.titulo .subtitulo {
+  margin: 0;
+}
+
+.subtitulo-menor {
+  margin: 14px 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cuenta {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #eae3ec;
+  color: var(--color-primario);
+  font: 700 13px var(--fuente);
+}
+
+.punto-vivo {
+  width: 9px;
+  height: 9px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: #e53b49;
+  box-shadow: 0 0 0 4px #fbe1e5;
+}
+
+.publico .tarjeta {
+  border: 1px solid #ebe5ed;
+  box-shadow: 0 3px 9px #32162a0d;
+  overflow: hidden;
+}
+
+.publico .vacio {
+  padding: 16px;
+  border: 1px solid #ebe5ed;
+  color: var(--pub-suave);
+  box-shadow: none;
+}
+
+.publico main > .vacio {
+  max-width: 690px;
+  margin: 22px auto 0;
+}
+
+.publico .vacio :is(a, button) {
+  margin-top: 14px;
+}
+
+.publico .leyenda {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+  color: var(--pub-suave);
+  font-size: 13px;
+}
+
+.publico .aviso {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff4d9;
+  color: #5c3f00;
+  font-size: 13.5px;
+}
+
+.conexion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  max-width: 690px;
+  margin: 14px auto 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: #fff4d9;
+  color: #5c3f00;
+  font-size: 13.5px;
+}
+
+.etiqueta {
+  display: inline-block;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #f2eef4;
+  color: #5f5063;
+  font-family: var(--fuente);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+  line-height: 1.2;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.duelo .etiqueta {
+  padding: 4px 5px;
+  letter-spacing: 0;
+}
+
+.etiqueta-vivo {
+  white-space: nowrap;
+  background: #ffeaec;
+  color: #a81531;
+}
+
+.publico :is(.boton-suave, .boton-fuerte) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--pub-lila);
+  font-size: 14px;
+}
+
+.publico .boton-fuerte {
+  background: var(--color-primario);
+  color: #fff;
+}
+
+.boton-tarjeta {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  border: 0;
+  border-top: 1px solid var(--pub-linea);
+  background: none;
+  font-size: 14px;
+}
+
+.boton-tarjeta:focus-visible {
+  outline-offset: -4px !important;
+}
+
+/* ---------- Pestañas ---------- */
+
+.pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: #eae5ec;
+}
+
+.pestanas a {
+  flex: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 3px 7px;
+  border-radius: 10px;
+  color: #594f61;
+  font-size: 14px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.pestanas a[aria-current] {
+  background: #fff;
+  color: var(--color-primario);
+  box-shadow: 0 2px 5px #38193910;
+}
+
+.pestanas small {
+  color: inherit;
+  font-size: 12px;
+}
+
+.jornadas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jornadas + .titulo {
+  margin: 6px 0 0;
+}
+
+.jornadas .pestanas {
+  flex: 1;
+  min-width: 0;
+}
+
+.jornadas .pestanas a {
+  flex: 1 1 0;
+}
+
+/* ---------- Escudos ---------- */
+
+/* Los que no tienen archivo muestran sus iniciales sobre el color del equipo. */
+.publico .escudo {
+  --t: 38px;
+  width: var(--t);
+  height: calc(var(--t) * 1.1);
+  border-radius: 14% 14% 50% 50% / 12% 12% 46% 46%;
+  font-size: calc(var(--t) * 0.37);
+  font-weight: 800;
+}
+
+/* Blanco o negro según la luminosidad del color (y): con el corte en 0.18 cualquiera de los dos llega a 4.5:1. */
+@supports (color: color(from red xyz x y z)) {
+  .publico .escudo {
+    color: color(from var(--escudo) xyz clamp(0, (0.18 - y) * 1000, 0.95) clamp(0, (0.18 - y) * 1000, 1) clamp(0, (0.18 - y) * 1000, 1.09));
+  }
+}
+
+.publico .escudo-imagen {
+  border-radius: 0;
+}
+
+.publico .escudo-chico {
+  --t: 28px;
+  font-size: 11.5px;
+}
+
+/* ---------- Partidos ---------- */
+
+.publico .partido {
+  display: block;
+  padding: 15px 8px;
+  color: inherit;
+  font-weight: 500;
+  text-align: center;
+}
+
+a.partido:hover {
+  background: #fcf8fc;
+}
+
+a.partido:focus-visible {
+  outline-offset: -4px;
+}
+
+.lista .partido + .partido {
+  border-top: 1px solid var(--pub-linea);
+}
+
+.duelo {
+  display: grid;
+  /* El centro es fijo y los lados no pueden crecer más allá de su parte. */
+  grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
+  align-items: center;
+}
+
+.duelo-equipo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: start;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.duelo-equipo > span:last-child {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.dos-lineas {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.duelo-centro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.marcador {
+  font-family: var(--fuente-numeros);
+  font-size: 34px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.07;
+  white-space: nowrap;
+}
+
+.marcador-vs {
+  color: var(--pub-suave);
+  font-size: 22px;
+}
+
+.duelo-penales {
+  color: var(--pub-suave);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.partido-lugar {
+  display: block;
+  margin-top: 8px;
+  padding: 0 6px;
+  color: var(--pub-suave);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.partido-lugar + .partido-lugar {
+  margin-top: 2px;
+}
+
+.publico .partido-grande {
+  margin-top: 10px;
+  padding: 26px 8px;
+}
+
+.duelo-grande .escudo {
+  --t: 58px;
+}
+
+.duelo-grande .marcador {
+  font-size: 39px;
+}
+
+.resumen {
+  display: grid;
+  gap: 10px;
+}
+
+.resumen section {
+  padding: 14px 16px;
+}
+
+.resumen h3 {
+  margin-bottom: 8px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.resumen p {
+  color: var(--pub-suave);
+}
+
+.publico .eventos {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eventos li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.icono-tarjeta {
+  display: inline-block;
+  width: 11px;
+  height: 15px;
+  margin-top: 3px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.icono-amarilla {
+  background: var(--color-amarilla);
+  box-shadow: inset 0 0 0 1px #8a6a00;
+}
+
+.icono-roja {
+  background: var(--color-roja);
+}
+
+/* ---------- Tablas ---------- */
+
+.publico .tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.publico .tabla :is(th, td) {
+  height: 49px;
+  padding: 5px 6px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.publico .tabla :is(th, td):last-child {
+  padding-right: 12px;
+}
+
+.publico .tabla thead th {
+  height: 38px;
+  background: #fcfafc;
+  color: var(--pub-suave);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.publico .tabla tbody tr {
+  border-top: 1px solid var(--pub-linea);
+}
+
+.publico .tabla .col-lugar {
+  width: 34px;
+  padding-left: 10px;
+  color: var(--pub-suave);
+}
+
+.publico .tabla .col-nombre {
+  text-align: left;
+}
+
+.publico .tabla tbody .col-nombre {
+  font-weight: 600;
+}
+
+.publico .tabla:not(:has(.col-lugar)) .col-nombre {
+  padding-left: 14px;
+}
+
+.publico .tabla .col-puntos {
+  padding-right: 12px;
+  color: var(--color-primario);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.publico .tabla thead .col-puntos {
+  font-size: 12px;
+}
+
+.con-escudo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.2;
+}
+
+/* El nombre baja de renglón; nunca se corta. */
+.con-escudo > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.zona-liguilla .col-lugar {
+  box-shadow: inset 4px 0 #edb338;
+}
+
+.publico .tabla:not(.tabla-resumen) .corte-liguilla > * {
+  border-bottom: 2px dashed #c78f16;
+}
+
+.muestra-liguilla {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+  border-radius: 2px;
+  background: #edb338;
+}
+
+.racha {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.racha span {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.racha-G {
+  background: #197a42;
+}
+
+.racha-E {
+  background: #66707e;
+}
+
+.racha-P {
+  background: #b93428;
+}
+
+.tabla-resumen .col-extra {
+  display: none;
+}
+
+@media (max-width: 799px) {
+  .tabla:not(.tabla-completa) .col-extra,
+  .tabla-completa .col-racha {
+    display: none;
+  }
+
+  .publico .tabla-completa :is(th, td) {
+    padding: 5px 2px;
+    font-size: 13px;
+  }
+
+  .publico .tabla-completa .col-puntos {
+    padding-right: 8px;
+  }
+
+  .publico .tabla-completa .con-escudo {
+    gap: 5px;
+    hyphens: auto;
+  }
+
+  .publico .tabla-completa .escudo {
+    display: none;
+  }
+}
+
+@media (min-width: 800px) {
+  .solo-angosto {
+    display: none;
+  }
+}
+
+/* ---------- Filas: goleo, suspendidos y cruces ---------- */
+
+.filas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filas li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 49px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.filas li + li {
+  border-top: 1px solid var(--pub-linea);
+}
+
+.lugar {
+  flex: none;
+  min-width: 18px;
+  color: var(--pub-suave);
+  text-align: center;
+}
+
+.fila-texto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fila-dato {
+  flex: none;
+  max-width: 34%;
+  color: var(--pub-suave);
+  font-size: 13px;
+  text-align: right;
+}
+
+.valor {
+  color: var(--color-primario);
+  font-size: 16px;
+}
+
+/* ---------- Liguilla ---------- */
+
+.llaves {
+  display: grid;
+  gap: 12px;
+}
+
+.publico .eliminado :is(th, td) {
+  color: var(--pub-suave);
+}
+
+.publico .avanza .col-nombre {
+  font-weight: 700;
+}
+
+.publico .avanza small {
+  color: #197a42;
+  font-weight: 700;
+}
+
+.llave-nota {
+  padding: 9px 14px;
+  border-top: 1px solid var(--pub-linea);
+  color: var(--pub-suave);
+  font-size: 13px;
+}
+
+.llave-partidos {
+  display: flex;
+  border-top: 1px solid var(--pub-linea);
+}
+
+.llave-partidos a {
+  flex: 1;
+  display: grid;
+  grid-auto-flow: column;
+  place-content: center;
+  gap: 5px;
+  min-height: 44px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.llave-partidos a:focus-visible {
+  outline-offset: -4px;
+}
+
+.campeon {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: #ffda79;
+  color: #4c2735;
+}
+
+.campeon p {
+  min-width: 0;
+}
+
+.campeon .escudo {
+  --t: 50px;
+}
+
+.campeon span:not(.escudo) {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.campeon strong {
+  font-family: var(--fuente-numeros);
+  font-size: 26px;
+  line-height: 1.07;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Publicidad ---------- */
+
+/* Mismo marcado que la vista previa del administrador, con otra presentación. */
+.publico .patrocinador {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 12px;
+  margin: 14px 0;
+  padding: 16px;
+  /* El dibujo queda a la derecha y el texto no lo pisa. */
+  padding-right: 128px;
+  border: 0;
+  border-radius: 16px;
+  background: url('./assets/balon.svg') right -14px bottom / auto min(100%, 150px) no-repeat #ffda79;
+  color: #4c2735;
+  box-shadow: none;
+}
+
+.publico .patrocinador .anuncio-logo-iniciales {
+  display: none;
+}
+
+.publico .patrocinador-texto {
+  gap: 4px;
+}
+
+.publico .patrocinador:not(:has(img)) .patrocinador-texto {
+  grid-column: 1 / -1;
+}
+
+.publico .patrocinador-etiqueta,
+.publico .patrocinador-final .patrocinador-etiqueta {
+  color: #4c2735;
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  line-height: 1.3;
+}
+
+.publico .patrocinador-negocio {
+  font-family: var(--fuente-numeros);
+  font-size: 26px;
+  line-height: 1.07;
+}
+
+.publico .patrocinador-mensaje {
+  display: block;
+  color: #4c2735;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.publico .patrocinador-boton {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 14px;
+  white-space: normal;
+}
+
+.publico .patrocinador-boton:focus-visible,
+.publico .anuncio:focus-visible {
+  outline: 3px solid #1459ae;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.publico .anuncios {
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.publico .anuncios-titulo {
+  color: var(--pub-suave);
+  font-size: 12px;
+}
+
+.publico .anuncio {
+  min-height: 60px;
+  border-color: #e3d5e6;
+  background: #eee4f0;
+  color: #3a1f38;
+  font-weight: 500;
+}
+
+.publico .anuncio-texto {
+  gap: 3px;
+}
+
+.publico .anuncio-texto strong {
+  color: var(--color-primario);
+  font-size: 15px;
+}
+
+.publico .anuncio-texto span {
+  color: #57435a;
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Hojas (paneles inferiores) ---------- */
+
+/* El componente es el de los paneles; sus estilos se descargan solo en /admin, así que aquí van los del sitio. */
+.publico .hoja {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(100%, 490px);
+  max-width: none;
+  max-height: 88dvh;
+  margin: 0 auto;
+  padding: 20px 20px calc(24px + var(--pub-distintivo) + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  background: #fff;
+  /* Propio: el de torneos se abre dentro de la cabecera, que es de texto blanco. */
+  color: #261f2c;
+  overflow-y: auto;
+}
+
+.publico .hoja::backdrop {
+  background: #44234259;
+}
+
+html:has(.publico .hoja[open]) {
+  overflow: hidden;
+}
+
+.publico .hoja-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.publico .hoja h2 {
+  font-size: 27px;
+}
+
+.publico .hoja h2:focus {
+  outline: none;
+}
+
+.publico .hoja-cerrar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--pub-lila);
+  font-size: 16px;
+}
+
+.publico .hoja-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.opciones {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.publico :is(.opciones, .rejilla) button {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid #ddd2e0;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 15px;
+  text-align: left;
+}
+
+.publico :is(.opciones, .rejilla) button[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--color-primario);
+  color: #fff;
+}
+
+.publico .opciones button[aria-pressed='true'] small {
+  color: #f6e1f4;
+}
+
+.rejilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.publico .rejilla button {
+  padding: 0 4px;
+  text-align: center;
+}
+
+.enlace-copiar {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #b9a9be;
+  border-radius: 12px;
+  background: #fcfafc;
+  color: inherit;
+  /* 16 px: menos hace que iOS acerque la pantalla al tocarlo. */
+  font: 500 16px var(--fuente);
+}
+
+/* ---------- Pie ---------- */
+
+.pie {
+  padding: 27px 16px calc(24px + var(--pub-nav) + var(--pub-distintivo) + env(safe-area-inset-bottom));
+  color: var(--pub-suave);
+  font-size: 12px;
+  text-align: center;
+}
+
+.pie a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* ---------- Escritorio ---------- */
+
+@media (min-width: 800px) {
+  .cabecera-interior {
+    height: 106px;
+  }
+
+  .cabecera-logo {
+    width: 62px;
+    height: 62px;
+  }
+
+  .publico .nav {
+    position: static;
+    gap: 16px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .publico .nav a,
+  .publico .nav a[aria-current] {
+    flex: none;
+    flex-direction: row;
+    gap: 8px;
+    height: 50px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: #fff;
+    font-size: 15px;
+  }
+
+  .publico .nav a[aria-current] {
+    border-color: var(--pub-dorado);
+    color: var(--pub-dorado);
+  }
+
+  .publico .nav a:focus-visible {
+    outline-color: var(--pub-dorado);
+    outline-offset: 2px;
+  }
+
+  .columnas {
+    display: grid;
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+    gap: 26px;
+  }
+
+  .columna {
+    max-width: 690px;
+    margin: 0 auto;
+  }
+
+  .titulo {
+    margin-top: 20px;
+  }
+
+  .publico .partido {
+    padding: 18px 8px;
+  }
+
+  .publico .duelo .escudo {
+    --t: 46px;
+  }
+
+  .publico .duelo-grande .escudo {
+    --t: 58px;
+  }
+
+  .resumen {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .publico .patrocinador {
+    padding: 22px 180px 22px 22px;
+  }
+
+  .publico .patrocinador-negocio {
+    font-size: 31px;
+  }
+
+  .pie {
+    padding-bottom: calc(24px + var(--pub-distintivo));
+  }
+}
+
+@media (min-width: 1000px) {
+  .duelo {
+    grid-template-columns: minmax(0, 1fr) 114px minmax(0, 1fr);
+  }
+
+  .duelo-equipo {
+    font-size: 16px;
+  }
+}
+
+/* ---------- Pantallas muy angostas ---------- */
+
+@media (max-width: 365px) {
+  .publico .partido {
+    padding-inline: 3px;
+  }
+
+  .cabecera h1 {
+    font-size: 25px;
+  }
+
+  .cabecera-compacta h1 {
+    font-size: 20px;
+  }
+
+  .duelo {
+    grid-template-columns: minmax(0, 1fr) 90px minmax(0, 1fr);
+  }
+
+  .duelo-equipo {
+    font-size: 12.5px;
+    letter-spacing: -0.25px;
+  }
+
+  .marcador {
+    font-size: 28px;
+  }
+
+  .duelo-grande .marcador {
+    font-size: 30px;
+  }
+
+  .duelo-grande .escudo {
+    --t: 46px;
+  }
+
+  .publico .patrocinador {
+    padding-right: 104px;
+    background-size: auto min(100%, 124px);
+  }
+
+  .publico .patrocinador-negocio {
+    font-size: 23px;
+  }
+
+  .filas li {
+    padding: 8px 10px;
+  }
+}

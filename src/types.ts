@@ -4,6 +4,12 @@ export interface Liga {
   division: string
   /** Ruta dentro de /public, por ejemplo "/img/logo.png". Vacío = se muestran las iniciales. */
   logo: string
+  /** La misma imagen reducida, para el sitio público. */
+  logoChico: string
+  /** Zona horaria de las fechas de los partidos. */
+  zonaHoraria: string
+  /** Duración de cada tiempo, para el reloj del marcador en vivo. */
+  minutosPorTiempo: number
   colores: {
     primario: string
     textoSobrePrimario: string

@@ -1,108 +1,176 @@
-import { useState } from 'react'
-import { Avatar } from '../components/Avatar'
+import { useState, type ReactNode } from 'react'
+import { Hoja } from '../admin/delegado/Hoja'
+import { AnunciosVigentes } from '../components/AnunciosVigentes'
 import { Escudo } from '../components/Escudo'
+import { Pestanas } from '../components/Pestanas'
 import { Racha } from '../components/Racha'
-import { Segmentado } from '../components/Segmentado'
+import { TodasLasColumnas } from '../components/TablaGeneral'
+import { Titulo } from '../components/Titulo'
 import { useTorneo } from '../lib/contexto'
 import {
   asistencias,
   estadisticasPorEquipo,
+  faseInicial,
   goleadores,
+  resumenRegistros,
   suspendidos,
   tarjetasPorEquipo,
   tarjetasPorJugador,
-  type FiltroFase,
   type FilaJugador,
+  type FiltroFase,
+  type ResumenRegistros,
 } from '../lib/estadisticas'
 import { fechaSinHora } from '../lib/formato'
+import { useIr, type Ruta } from '../lib/ruta'
 import { seVe, type ConfigSitio } from '../lib/sitio'
 
-type Apartado = 'goleadores' | 'asistencias' | 'tarjetas' | 'equipos' | 'disciplina'
-
-const APARTADOS: { id: Apartado; nombre: string }[] = [
-  { id: 'goleadores', nombre: 'Goleadores' },
-  { id: 'asistencias', nombre: 'Asistencias' },
-  { id: 'tarjetas', nombre: 'Tarjetas' },
-  { id: 'equipos', nombre: 'Equipos' },
-  { id: 'disciplina', nombre: 'Suspendidos y sanciones' },
-]
+export const APARTADOS = [
+  { id: 'goleadores', nombre: 'Goleadores', titulo: 'Goles por jugador' },
+  { id: 'asistencias', nombre: 'Asistencias', titulo: 'Asistencias por jugador' },
+  { id: 'tarjetas', nombre: 'Tarjetas', titulo: 'Tarjetas' },
+  { id: 'equipos', nombre: 'Equipos', titulo: 'Estadísticas por equipo' },
+  { id: 'disciplina', nombre: 'Sanciones', titulo: 'Suspendidos y sanciones' },
+] as const
 
 const FILTROS: { id: FiltroFase; nombre: string }[] = [
+  { id: 'todo', nombre: 'Todo el torneo' },
   { id: 'regular', nombre: 'Fase regular' },
   { id: 'liguilla', nombre: 'Liguilla' },
-  { id: 'todo', nombre: 'Todo el torneo' },
 ]
 
 /** Cuántas filas se ven antes de "Ver todos". */
 const FILAS_VISIBLES = 10
 
-export function PaginaEstadisticas({ config }: { config: ConfigSitio }) {
+export function PaginaEstadisticas({ config, ruta }: { config: ConfigSitio; ruta: Ruta }) {
   const { torneo } = useTorneo()
   const hayLiguilla = torneo.partidos.some((p) => p.fase === 'liguilla')
   const apartados = APARTADOS.filter((a) => seVe(config, `estadisticas.${a.id}`))
-  const [elegido, setApartado] = useState<Apartado>('goleadores')
-  const apartado = apartados.find((a) => a.id === elegido)?.id ?? apartados[0]?.id ?? 'goleadores'
-  const [filtro, setFiltro] = useState<FiltroFase>('regular')
+  const { id: apartado, titulo } = apartados.find((a) => a.id === ruta.apartado) ?? apartados[0]
+  const fase = (hayLiguilla && ruta.fase) || faseInicial(torneo)
+  const registros = resumenRegistros(torneo, fase)
+  return (
+    <div className="columna">
+      <Titulo>Estadísticas</Titulo>
+      {apartados.length > 1 && (
+        <Pestanas
+          etiqueta="Estadística"
+          opciones={apartados.map((a) => ({ id: a.id, nombre: a.nombre, a: { ver: 'estadisticas', apartado: a.id, fase: ruta.fase }, actual: a.id === apartado }))}
+        />
+      )}
+      <div className="titulo">
+        <h3 className="subtitulo">{titulo}</h3>
+        {hayLiguilla && apartado !== 'disciplina' && <ElegirFase fase={fase} ruta={{ ...ruta, apartado }} />}
+      </div>
+      {apartado === 'disciplina' ? (
+        <Disciplina />
+      ) : !registros.partidos ? (
+        <p className="vacio">Todavía no hay partidos publicados en esta fase.</p>
+      ) : (
+        <>
+          {apartado === 'goleadores' && <Goleadores filas={goleadores(torneo, fase)} registros={registros} />}
+          {apartado === 'asistencias' &&
+            (registros.asistencias ? <Ranking filas={asistencias(torneo, fase)} unidad="asistencias" /> : <p className="vacio">No hay asistencias registradas en esta fase.</p>)}
+          {apartado === 'tarjetas' && <Tarjetas fase={fase} ruta={{ ...ruta, apartado }} hay={registros.tarjetas > 0} />}
+          {apartado === 'equipos' && <Equipos fase={fase} conTarjetas={registros.tarjetas > 0} />}
+        </>
+      )}
+      <AnunciosVigentes />
+    </div>
+  )
+}
+
+function ElegirFase({ fase, ruta }: { fase: FiltroFase; ruta: Ruta }) {
+  const [abierta, setAbierta] = useState(false)
+  const { torneo, ir } = useIr()
   return (
     <>
-      {apartados.length > 1 && (
-        <Segmentado etiqueta="Estadística" opciones={apartados} valor={apartado} onCambiar={setApartado} ajustable />
+      <button type="button" className="boton-suave" aria-haspopup="dialog" onClick={() => setAbierta(true)}>
+        <span className="sr-only">Fase: </span>
+        {FILTROS.find((f) => f.id === fase)!.nombre} <span aria-hidden="true">▾</span>
+      </button>
+      {abierta && (
+        <Hoja titulo="Elegir fase" onCerrar={() => setAbierta(false)}>
+          <ul className="opciones">
+            {FILTROS.map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  aria-pressed={f.id === fase}
+                  onClick={() => {
+                    setAbierta(false)
+                    ir({ ...ruta, torneo, fase: f.id })
+                  }}
+                >
+                  {f.nombre}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Hoja>
       )}
-      {hayLiguilla && apartado !== 'disciplina' && (
-        <Segmentado etiqueta="Fase" opciones={FILTROS} valor={filtro} onCambiar={setFiltro} />
+    </>
+  )
+}
+
+const goles = (n: number) => (n === 1 ? '1 gol' : `${n} goles`)
+
+/** Distingue que no haya goles, que nadie haya registrado a los autores y que la lista esté incompleta. */
+function Goleadores({ filas, registros: { goles: total, sinAutor } }: { filas: FilaJugador[]; registros: ResumenRegistros }) {
+  if (!total) return <p className="vacio">Todavía no hay goles en esta fase.</p>
+  if (!filas.length) {
+    return (
+      <p className="vacio">
+        {sinAutor
+          ? `Hay ${goles(sinAutor)} sin goleador registrado en esta fase. El ranking aparecerá cuando la liga registre a los autores.`
+          : 'Los goles de esta fase fueron autogoles y no se le cuentan a ningún jugador.'}
+      </p>
+    )
+  }
+  return (
+    <>
+      <Ranking filas={filas} unidad="goles" />
+      {sinAutor > 0 && (
+        <p className="aviso">
+          <strong>Ranking parcial.</strong> {sinAutor === 1 ? 'Falta' : 'Faltan'} por registrar los autores de {sinAutor} de {goles(total)}.
+        </p>
       )}
-      {apartado === 'goleadores' && <Ranking filas={goleadores(torneo, filtro)} unidad="goles" />}
-      {apartado === 'asistencias' && <Ranking filas={asistencias(torneo, filtro)} unidad="asistencias" />}
-      {apartado === 'tarjetas' && <Tarjetas filtro={filtro} />}
-      {apartado === 'equipos' && <Equipos filtro={filtro} />}
-      {apartado === 'disciplina' && <Disciplina />}
     </>
   )
 }
 
 function Ranking({ filas, unidad }: { filas: FilaJugador[]; unidad: string }) {
-  const { equipo } = useTorneo()
   const [todos, setTodos] = useState(false)
-  if (!filas.length) return <p className="vacio">Todavía no hay {unidad} en esta fase.</p>
   return (
-    // Como el widget de Liga MX de Bing: Jugador (avatar y nombre) · Equipo (escudo y nombre) · total.
-    <div className="tarjeta">
-      <table className="tabla-jugadores">
-        <thead>
-          <tr>
-            <th scope="col">Jugador</th>
-            <th scope="col">Equipo</th>
-            <th scope="col" className="tabla-jugadores-valor">
-              {unidad[0].toUpperCase() + unidad.slice(1)}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {(todos ? filas : filas.slice(0, FILAS_VISIBLES)).map((f) => {
-            const eq = equipo(f.jugador.equipoId)
-            return (
-              <tr key={f.jugador.id}>
-                <td>
-                  <span className="tabla-jugadores-celda">
-                    <Avatar nombre={f.jugador.nombre} color={eq?.color} />
-                    <span className="tabla-jugadores-nombre">{f.jugador.nombre}</span>
-                  </span>
-                </td>
-                <td>
-                  {eq && (
-                    <span className="tabla-jugadores-celda" title={eq.nombre}>
-                      <Escudo equipo={eq} chico />
-                      <span className="tabla-jugadores-equipo">{eq.nombre}</span>
-                    </span>
-                  )}
-                </td>
-                <td className="tabla-jugadores-valor">{f.valor}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+    <FilasJugadores filas={filas} cuantas={todos ? filas.length : FILAS_VISIBLES} unidad={unidad}>
       <VerTodos total={filas.length} todos={todos} onCambiar={setTodos} />
+    </FilasJugadores>
+  )
+}
+
+/** Con el mismo total comparten lugar. */
+export function FilasJugadores({ filas, cuantas, unidad, children }: { filas: FilaJugador[]; cuantas: number; unidad: string; children?: ReactNode }) {
+  const { equipo } = useTorneo()
+  return (
+    <div className="tarjeta">
+      <ol className="filas">
+        {filas.slice(0, cuantas).map((f) => {
+          const eq = equipo(f.jugador.equipoId)
+          return (
+            <li key={f.jugador.id}>
+              <span className="lugar">{filas.findIndex((x) => x.valor === f.valor) + 1}</span>
+              {eq && <Escudo equipo={eq} chico />}
+              <span className="fila-texto">
+                {f.jugador.nombre}
+                {eq && <small>{eq.nombre}</small>}
+              </span>
+              <strong className="valor">
+                {f.valor} <span className="sr-only">{unidad}</span>
+              </strong>
+            </li>
+          )
+        })}
+      </ol>
+      {children}
     </div>
   )
 }
@@ -110,7 +178,7 @@ function Ranking({ filas, unidad }: { filas: FilaJugador[]; unidad: string }) {
 function VerTodos({ total, todos, onCambiar }: { total: number; todos: boolean; onCambiar: (todos: boolean) => void }) {
   if (total <= FILAS_VISIBLES) return null
   return (
-    <button type="button" className="boton-texto" onClick={() => onCambiar(!todos)}>
+    <button type="button" className="boton-tarjeta" onClick={() => onCambiar(!todos)}>
       {todos ? 'Ver menos' : `Ver todos (${total})`}
     </button>
   )
@@ -120,93 +188,29 @@ function IconoTarjeta({ color }: { color: 'amarilla' | 'roja' }) {
   return <span className={`icono-tarjeta icono-${color}`} role="img" aria-label={color === 'amarilla' ? 'Amarillas' : 'Rojas'} />
 }
 
-function Tarjetas({ filtro }: { filtro: FiltroFase }) {
+function Tarjetas({ fase, ruta, hay }: { fase: FiltroFase; ruta: Ruta; hay: boolean }) {
   const { torneo, equipo } = useTorneo()
-  const [por, setPor] = useState<'jugador' | 'equipo'>('jugador')
   const [todos, setTodos] = useState(false)
-  const filas =
-    por === 'jugador'
-      ? tarjetasPorJugador(torneo, filtro).map((f) => ({ id: f.jugador.id, equipo: equipo(f.jugador.equipoId), nombre: f.jugador.nombre, ...f }))
-      : tarjetasPorEquipo(torneo, filtro).map((f) => ({ id: f.equipo.id, nombre: f.equipo.nombre, ...f }))
+  if (!hay) return <p className="vacio">No hay tarjetas registradas en esta fase.</p>
+  const porEquipo = !!ruta.porEquipo
+  const filas = porEquipo
+    ? tarjetasPorEquipo(torneo, fase).map((f) => ({ id: f.equipo.id, nombre: f.equipo.nombre, ...f }))
+    : tarjetasPorJugador(torneo, fase).map((f) => ({ id: f.jugador.id, equipo: equipo(f.jugador.equipoId), nombre: f.jugador.nombre, ...f }))
   return (
     <>
-      <Segmentado
+      <Pestanas
         etiqueta="Agrupar"
         opciones={[
-          { id: 'jugador', nombre: 'Por jugador' },
-          { id: 'equipo', nombre: 'Por equipo' },
+          { id: 'jugador', nombre: 'Por jugador', a: { ...ruta, porEquipo: undefined }, actual: !porEquipo },
+          { id: 'equipo', nombre: 'Por equipo', a: { ...ruta, porEquipo: true }, actual: porEquipo },
         ]}
-        valor={por}
-        onCambiar={setPor}
       />
-      {filas.length ? (
-        <div className="tarjeta tabla-envoltura">
-          <table className="tabla tabla-simple">
-            <thead>
-              <tr>
-                <th scope="col" className="col-equipo">
-                  {por === 'jugador' ? 'Jugador' : 'Equipo'}
-                </th>
-                <th scope="col">
-                  <IconoTarjeta color="amarilla" />
-                </th>
-                <th scope="col">
-                  <IconoTarjeta color="roja" />
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {(todos ? filas : filas.slice(0, FILAS_VISIBLES)).map((f) => (
-                <tr key={f.id}>
-                  <th scope="row" className="col-equipo">
-                    <span className="equipo-celda">
-                      <Escudo equipo={f.equipo} chico />
-                      <span>{f.nombre}</span>
-                    </span>
-                  </th>
-                  <td>{f.amarillas}</td>
-                  <td>{f.rojas}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <VerTodos total={filas.length} todos={todos} onCambiar={setTodos} />
-        </div>
-      ) : (
-        <p className="vacio">Todavía no hay tarjetas en esta fase.</p>
-      )}
-      <p className="leyenda">La doble amarilla cuenta como 1 amarilla y 1 roja.</p>
-    </>
-  )
-}
-
-function Equipos({ filtro }: { filtro: FiltroFase }) {
-  const { torneo } = useTorneo()
-  const filas = estadisticasPorEquipo(torneo, filtro)
-  if (!filas.length) return <p className="vacio">Todavía no hay partidos en esta fase.</p>
-  return (
-    <>
-      <div className="tarjeta tabla-envoltura">
+      <div className="tarjeta">
         <table className="tabla">
           <thead>
             <tr>
-              <th scope="col" className="col-equipo">
-                Equipo
-              </th>
-              <th scope="col">
-                <abbr title="Juegos">J</abbr>
-              </th>
-              <th scope="col">
-                <abbr title="Puntos a favor">PF</abbr>
-              </th>
-              <th scope="col">
-                <abbr title="Puntos en contra">PC</abbr>
-              </th>
-              <th scope="col">
-                <abbr title="Diferencia">Dif</abbr>
-              </th>
-              <th scope="col">
-                <abbr title="Partidos sin recibir gol">SG</abbr>
+              <th scope="col" className="col-nombre">
+                {porEquipo ? 'Equipo' : 'Jugador'}
               </th>
               <th scope="col">
                 <IconoTarjeta color="amarilla" />
@@ -214,36 +218,100 @@ function Equipos({ filtro }: { filtro: FiltroFase }) {
               <th scope="col">
                 <IconoTarjeta color="roja" />
               </th>
-              <th scope="col" className="col-racha">
+            </tr>
+          </thead>
+          <tbody>
+            {(todos ? filas : filas.slice(0, FILAS_VISIBLES)).map((f) => (
+              <tr key={f.id}>
+                <th scope="row" className="col-nombre">
+                  <span className="con-escudo">
+                    <Escudo equipo={f.equipo} chico />
+                    <span>
+                      {f.nombre}
+                      {!porEquipo && <small>{f.equipo.nombre}</small>}
+                    </span>
+                  </span>
+                </th>
+                <td>{f.amarillas}</td>
+                <td>{f.rojas}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <VerTodos total={filas.length} todos={todos} onCambiar={setTodos} />
+      </div>
+      <p className="leyenda">Solo las tarjetas registradas por la liga. La doble amarilla cuenta como 1 amarilla y 1 roja.</p>
+    </>
+  )
+}
+
+function Equipos({ fase, conTarjetas }: { fase: FiltroFase; conTarjetas: boolean }) {
+  const { torneo } = useTorneo()
+  const [completa, setCompleta] = useState(false)
+  return (
+    <>
+      <div className="tarjeta">
+        <table className={completa ? 'tabla tabla-completa' : 'tabla'}>
+          <thead>
+            <tr>
+              <th scope="col" className="col-nombre">
+                Equipo
+              </th>
+              <th scope="col">
+                <abbr title="Partidos jugados">PJ</abbr>
+              </th>
+              <th scope="col" className="col-puntos">
+                <abbr title="Puntos (goles) a favor">PF</abbr>
+              </th>
+              <th scope="col">
+                <abbr title="Puntos (goles) en contra">PC</abbr>
+              </th>
+              <th scope="col" className="col-extra">
+                <abbr title="Diferencia de goles">DG</abbr>
+              </th>
+              <th scope="col" className="col-extra">
+                <abbr title="Partidos sin recibir gol">SG</abbr>
+              </th>
+              <th scope="col" className="col-extra">
+                <IconoTarjeta color="amarilla" />
+              </th>
+              <th scope="col" className="col-extra">
+                <IconoTarjeta color="roja" />
+              </th>
+              <th scope="col" className="col-extra col-racha">
                 Últimos 5
               </th>
             </tr>
           </thead>
           <tbody>
-            {filas.map((f) => (
+            {estadisticasPorEquipo(torneo, fase).map((f) => (
               <tr key={f.equipo.id}>
-                <th scope="row" className="col-equipo">
-                  <span className="equipo-celda">
+                <th scope="row" className="col-nombre">
+                  <span className="con-escudo">
                     <Escudo equipo={f.equipo} chico />
                     <span>{f.equipo.nombre}</span>
                   </span>
                 </th>
                 <td>{f.juegos}</td>
-                <td>{f.aFavor}</td>
+                <td className="col-puntos">{f.aFavor}</td>
                 <td>{f.enContra}</td>
-                <td>{f.diferencia > 0 ? `+${f.diferencia}` : f.diferencia}</td>
-                <td>{f.sinRecibir}</td>
-                <td>{f.amarillas}</td>
-                <td>{f.rojas}</td>
-                <td className="col-racha">
+                <td className="col-extra">{f.diferencia > 0 ? `+${f.diferencia}` : f.diferencia}</td>
+                <td className="col-extra">{f.sinRecibir}</td>
+                <td className="col-extra">{conTarjetas ? f.amarillas : '–'}</td>
+                <td className="col-extra">{conTarjetas ? f.rojas : '–'}</td>
+                <td className="col-extra col-racha">
                   <Racha resultados={f.racha} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        <TodasLasColumnas completa={completa} onCambiar={setCompleta} />
       </div>
-      <p className="leyenda">SG: partidos sin recibir gol. Ordenados por goles a favor.</p>
+      <p className="leyenda">
+        Ordenados por goles a favor. PJ partidos jugados · PF y PC puntos (goles) a favor y en contra · DG diferencia · SG partidos sin recibir gol.
+        {!conTarjetas && ' El guion indica que no hay tarjetas registradas.'}
+      </p>
     </>
   )
 }
@@ -253,66 +321,52 @@ function Disciplina() {
   const lista = suspendidos(torneo)
   return (
     <>
-      <section className="bloque">
-        <h2 className="titulo-seccion">
-          Suspendidos <small>no pueden jugar la próxima jornada</small>
-        </h2>
-        {torneo.estado === 'terminado' ? (
-          <p className="vacio">El torneo terminó; las suspensiones pendientes se eliminaron.</p>
-        ) : lista.length ? (
-          <div className="tarjeta">
-            <ul className="ranking">
-              {lista.map((s) => {
-                const eq = equipo(s.jugador.equipoId)
-                return (
-                  <li key={s.jugador.id}>
-                    <IconoTarjeta color="roja" />
-                    <Escudo equipo={eq} chico />
-                    <span className="ranking-quien">
-                      <strong>{s.jugador.nombre}</strong>
-                      <span>
-                        {eq.nombre} · {s.motivo}
-                      </span>
-                    </span>
-                    <span className="ranking-texto">
-                      Le {s.faltan === 1 ? 'falta 1 partido' : `faltan ${s.faltan} partidos`}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        ) : (
-          <p className="vacio">Nadie está suspendido.</p>
-        )}
-      </section>
-      <section className="bloque">
-        <h2 className="titulo-seccion">Sanciones</h2>
-        {torneo.sanciones.length ? (
-          <div className="tarjeta">
-            <ul className="ranking">
-              {torneo.sanciones.map((s, i) => {
-                const eq = equipo(s.equipoId)
-                return (
-                  <li key={i}>
-                    <span className="ranking-lugar" aria-hidden="true">
-                      !
-                    </span>
-                    <Escudo equipo={eq} chico />
-                    <span className="ranking-quien">
-                      <strong>{eq.nombre}</strong>
-                      <span>{s.descripcion}</span>
-                    </span>
-                    <span className="ranking-texto">{fechaSinHora(s.fecha)}</span>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        ) : (
-          <p className="vacio">No hay sanciones registradas.</p>
-        )}
-      </section>
+      <h4 className="subtitulo-menor">
+        Suspendidos <small>no pueden jugar la próxima jornada</small>
+      </h4>
+      {torneo.estado === 'terminado' ? (
+        <p className="vacio">El torneo terminó; las suspensiones pendientes se eliminaron.</p>
+      ) : lista.length ? (
+        <ul className="tarjeta filas">
+          {lista.map((s) => {
+            const eq = equipo(s.jugador.equipoId)
+            return (
+              <li key={s.jugador.id}>
+                <Escudo equipo={eq} chico />
+                <span className="fila-texto">
+                  {s.jugador.nombre}
+                  <small>
+                    {eq.nombre} · {s.motivo}
+                  </small>
+                </span>
+                <span className="fila-dato">Le {s.faltan === 1 ? 'falta 1 partido' : `faltan ${s.faltan} partidos`}</span>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="vacio">No hay suspensiones vigentes registradas.</p>
+      )}
+      <h4 className="subtitulo-menor">Sanciones a equipos</h4>
+      {torneo.sanciones.length ? (
+        <ul className="tarjeta filas">
+          {torneo.sanciones.map((s, i) => {
+            const eq = equipo(s.equipoId)
+            return (
+              <li key={i}>
+                <Escudo equipo={eq} chico />
+                <span className="fila-texto">
+                  {eq.nombre}
+                  <small>{s.descripcion}</small>
+                </span>
+                <span className="fila-dato">{fechaSinHora(s.fecha)}</span>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="vacio">No hay sanciones registradas.</p>
+      )}
     </>
   )
 }

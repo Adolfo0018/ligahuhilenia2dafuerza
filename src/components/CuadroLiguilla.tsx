@@ -1,117 +1,119 @@
+import { Enlace } from '../lib/ruta'
 import { cruzar, paseSinConfirmar, RONDAS, sembrar, type Llave } from '../lib/liguilla'
 import { estaPublicado, golesDe } from '../lib/partidos'
 import { LUGARES_LIGUILLA, type FilaTabla } from '../lib/tabla'
-import type { Partido } from '../types'
+import type { Partido, Ronda } from '../types'
 import { Escudo } from './Escudo'
+import { Pestanas } from './Pestanas'
+import { AvisoSorteo } from './TablaGeneral'
 
-export function CuadroLiguilla({ llaves }: { llaves: Llave[] }) {
+/** La ronda vigente (la última generada) se abre primero; las demás, con las pestañas. */
+export function CuadroLiguilla({ llaves, elegida, conPartidos }: { llaves: Llave[]; elegida?: Ronda; conPartidos: boolean }) {
+  const rondas = RONDAS.filter((r) => llaves.some((l) => l.ronda === r.id))
+  const vigente = rondas.at(-1)!
+  const ronda = rondas.find((r) => r.id === elegida) ?? vigente
   const campeon = llaves.find((l) => l.ronda === 'final')?.ganador
   return (
     <>
       {campeon && (
         <div className="campeon">
-          <span className="campeon-copa" aria-hidden="true">
-            🏆
-          </span>
           <Escudo equipo={campeon.equipo} />
-          <div>
-            <p className="campeon-titulo">Campeón</p>
-            <p className="campeon-nombre">{campeon.equipo.nombre}</p>
-          </div>
+          <p>
+            <span>Campeón</span>
+            <strong>{campeon.equipo.nombre}</strong>
+          </p>
         </div>
       )}
-      <div className="cuadro">
-        {RONDAS.map((r) => {
-          const deRonda = llaves.filter((l) => l.ronda === r.id)
-          if (!deRonda.length) return null
-          return (
-            <section key={r.id} className="cuadro-ronda">
-              <h2 className="cuadro-titulo">{r.nombre}</h2>
-              {deRonda.map((l) => (
-                <TarjetaLlave key={l.numero} llave={l} />
-              ))}
-            </section>
-          )
-        })}
+      {rondas.length > 1 && (
+        <Pestanas
+          etiqueta="Rondas"
+          opciones={rondas.map((r) => ({ id: r.id, nombre: r.nombre, a: { ver: 'clasificacion', apartado: 'liguilla', espacio: r.id }, actual: r.id === ronda.id }))}
+        />
+      )}
+      <h3 className="subtitulo">
+        {ronda.nombre} <span className="etiqueta">Cruces oficiales</span>
+      </h3>
+      <div className="llaves">
+        {llaves
+          .filter((l) => l.ronda === ronda.id)
+          .map((l) => (
+            <TarjetaLlave key={l.numero} llave={l} conPartidos={conPartidos} />
+          ))}
       </div>
       <p className="leyenda">
-        Ida y vuelta. Si el global queda empatado avanza el mejor de la tabla; en la final se juega tiempo extra y, si sigue el
-        empate, penales.
+        Ida y vuelta. Si el global queda empatado avanza el mejor de la tabla; en la final se juega tiempo extra y, si sigue el empate, penales.
       </p>
     </>
   )
 }
 
-function TarjetaLlave({ llave }: { llave: Llave }) {
+function TarjetaLlave({ llave, conPartidos }: { llave: Llave; conPartidos: boolean }) {
   const goles = (p: Partido | undefined, id: string) => (p && estaPublicado(p) ? golesDe(p, id).aFavor : '–')
+  const nota = notaDe(llave)
   return (
-    <div className="llave">
-      <table className="llave-tabla">
-        <ColumnasLlave goles />
+    <div className="tarjeta llave">
+      <table className="tabla">
         <thead>
           <tr>
-            <th scope="col">
-              <span className="sr-only">Lugar</span>
+            <th scope="col" className="col-lugar">
+              <abbr title="Lugar en la tabla">#</abbr>
             </th>
-            <th scope="col">
-              <span className="sr-only">Equipo</span>
+            <th scope="col" className="col-nombre">
+              Equipo
             </th>
             <th scope="col">Ida</th>
-            <th scope="col">Vta</th>
-            <th scope="col">Global</th>
+            <th scope="col">
+              <abbr title="Vuelta">Vta</abbr>
+            </th>
+            <th scope="col">
+              <abbr title="Global">Glob</abbr>
+            </th>
           </tr>
         </thead>
         <tbody>
-          {(llave.registros?.equipos ?? [llave.alto, llave.bajo]).map((s) => {
-            const clase = llave.ganador ? (llave.ganador.equipo.id === s.equipo.id ? 'avanza' : 'eliminado') : undefined
-            return (
-              <tr key={s.equipo.id} className={clase}>
-                <td className="llave-lugar">{s.lugar ?? '–'}</td>
-                <th scope="row" className="llave-equipo">
-                  <span className="equipo-celda">
-                    <Escudo equipo={s.equipo} chico />
-                    <span>{s.equipo.nombre}</span>
+          {(llave.registros?.equipos ?? [llave.alto, llave.bajo]).map((s) => (
+            <tr key={s.equipo.id} className={llave.ganador ? (llave.ganador.equipo.id === s.equipo.id ? 'avanza' : 'eliminado') : undefined}>
+              <td className="col-lugar">{s.lugar ?? '–'}</td>
+              <th scope="row" className="col-nombre">
+                <span className="con-escudo">
+                  <Escudo equipo={s.equipo} chico />
+                  <span>
+                    {s.equipo.nombre}
+                    {llave.ganador?.equipo.id === s.equipo.id && <small>{llave.ronda === 'final' ? 'Campeón' : 'Avanza'}</small>}
                   </span>
-                </th>
-                <td>{goles(llave.ida, s.equipo.id)}</td>
-                <td>{goles(llave.vuelta, s.equipo.id)}</td>
-                <td className="llave-global">{llave.global ? (s === llave.alto ? llave.global.alto : llave.global.bajo) : '–'}</td>
-              </tr>
-            )
-          })}
+                </span>
+              </th>
+              <td>{goles(llave.ida, s.equipo.id)}</td>
+              <td>{goles(llave.vuelta, s.equipo.id)}</td>
+              <td className="col-puntos">{llave.global ? (s === llave.alto ? llave.global.alto : llave.global.bajo) : '–'}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      <NotaLlave llave={llave} />
+      {nota && <p className="llave-nota">{nota}</p>}
+      {conPartidos && !llave.registros && (
+        <p className="llave-partidos">
+          {[llave.ida, llave.vuelta].map(
+            (p) =>
+              p && (
+                <Enlace key={p.id} a={{ ver: 'partidos', partido: p.id }} data-partido={p.id}>
+                  Ver {p.vuelta} <span aria-hidden="true">›</span>
+                </Enlace>
+              ),
+          )}
+        </p>
+      )}
     </div>
   )
 }
 
-/** Lugar y goles con ancho fijo; el nombre del equipo usa el resto. */
-function ColumnasLlave({ goles = false }: { goles?: boolean }) {
-  return (
-    <colgroup>
-      <col className="col-llave-lugar" />
-      <col />
-      {goles && (
-        <>
-          <col className="col-llave-goles" />
-          <col className="col-llave-goles" />
-          <col className="col-llave-goles" />
-        </>
-      )}
-    </colgroup>
-  )
-}
-
-function NotaLlave({ llave }: { llave: Llave }) {
-  let nota = ''
-  if (llave.revision) nota = `Pase pendiente de revisión por la liga: ${llave.revision}`
-  else if (llave.desempate === 'posicion') nota = `Global empatado: avanza ${llave.alto.equipo.nombre} por mejor posición`
-  else if (llave.desempate === 'penales' && llave.penales)
-    nota = `Global empatado tras el tiempo extra · Penales ${llave.penales.alto}-${llave.penales.bajo}`
-  else if (paseSinConfirmar(llave)) nota = 'Global empatado: pase pendiente de confirmar por la liga'
-  else if (!llave.global) nota = llave.ida && estaPublicado(llave.ida) ? 'Falta la vuelta' : 'Por jugarse'
-  return nota ? <p className="llave-nota">{nota}</p> : null
+export function notaDe(llave: Llave): string {
+  if (llave.revision) return `Pase pendiente de revisión por la liga: ${llave.revision}`
+  if (llave.desempate === 'posicion') return `Global empatado: avanza ${llave.alto.equipo.nombre} por mejor posición`
+  if (llave.desempate === 'penales' && llave.penales) return `Global empatado tras el tiempo extra · Penales ${llave.penales.alto} – ${llave.penales.bajo}`
+  if (paseSinConfirmar(llave)) return 'Global empatado: pase pendiente de confirmar por la liga'
+  if (!llave.global) return llave.ida && estaPublicado(llave.ida) ? 'Falta la vuelta' : 'Por jugarse'
+  return ''
 }
 
 /** Antes de la liguilla se muestra cómo quedarían los cuartos con la tabla actual. */
@@ -119,29 +121,22 @@ export function ProyeccionLiguilla({ tabla }: { tabla: FilaTabla[] }) {
   const cruces = cruzar(sembrar(tabla, LUGARES_LIGUILLA))
   return (
     <>
-      <p className="aviso">
-        La liguilla empieza al terminar la fase regular. Así quedarían los cuartos de final si la fase regular terminara hoy:
-      </p>
-      <div className="cuadro cuadro-proyeccion">
-        {cruces.map(([alto, bajo]) => (
-          <div key={alto.equipo.id} className="llave">
-            <table className="llave-tabla">
-              <ColumnasLlave />
-              <tbody>
-                {[alto, bajo].map((s) => (
-                  <tr key={s.equipo.id}>
-                    <td className="llave-lugar">{s.lugar}</td>
-                    <th scope="row" className="llave-equipo">
-                      <span className="equipo-celda">
-                        <Escudo equipo={s.equipo} chico />
-                        <span>{s.equipo.nombre}</span>
-                      </span>
-                    </th>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <h3 className="subtitulo">
+        Cuartos de final <span className="etiqueta">Proyección</span>
+      </h3>
+      <p className="leyenda">Todavía no son cruces oficiales. Así quedarían los cuartos si la fase regular terminara hoy.</p>
+      <AvisoSorteo tabla={tabla.slice(0, LUGARES_LIGUILLA + 1)} />
+      <div className="llaves">
+        {cruces.map((cruce) => (
+          <ul key={cruce[0].equipo.id} className="tarjeta filas">
+            {cruce.map((s) => (
+              <li key={s.equipo.id}>
+                <span className="lugar">{s.lugar}</span>
+                <Escudo equipo={s.equipo} chico />
+                <span className="fila-texto">{s.equipo.nombre}</span>
+              </li>
+            ))}
+          </ul>
         ))}
       </div>
     </>

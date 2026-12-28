@@ -21,10 +21,9 @@ export function LogoAnuncio({ anuncio, grande = false }: { anuncio: Pick<Anuncio
 const atributosEnlace = (url: string) =>
   url.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer sponsored' } : {}
 
-/** Debajo del encabezado de la jornada o de la ronda de liguilla, antes del primer partido. */
-export function PatrocinadorOficial({ anuncio }: { anuncio: Anuncio }) {
+/** El del espacio que se muestra. `etiqueta` dice de qué jornada o ronda es cuando la vista no lo deja claro. */
+export function PatrocinadorOficial({ anuncio, etiqueta = etiquetaOficial(anuncio) }: { anuncio: Anuncio; etiqueta?: string }) {
   const url = enlaceSeguro(anuncio.enlace)
-  const etiqueta = etiquetaOficial(anuncio)
   return (
     <aside className={`patrocinador tarjeta${anuncio.ronda === 'final' ? ' patrocinador-final' : ''}`} aria-label={etiqueta}>
       <LogoAnuncio anuncio={anuncio} grande />

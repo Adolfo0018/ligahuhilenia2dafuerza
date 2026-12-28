@@ -21,7 +21,8 @@ export const terminar = async () => { await nav.close(); servidor.kill() }
 for (const u of ['admin', 'admin2', 'dA', 'dB', 'nuevo']) await fetch(`http://127.0.0.1:9095/identitytoolkit.googleapis.com/v1/projects/demo-liga/accounts`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: u, email: u + '@prueba.test', password: 'ficticia-' + u }) })
 
 export const externos = new Set(), errores = []
-export async function abrir(cuenta, ancho = 375, alto = 812, x = {}, ruta) {
+/** `antes(p)` prepara la página antes de cargarla. */
+export async function abrir(cuenta, ancho = 375, alto = 812, { antes, ...x } = {}, ruta) {
   const ctx = await nav.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 1, hasTouch: ancho < 700, ...x })
   await ctx.route((u) => !['127.0.0.1', 'localhost'].includes(u.hostname), (r) => { const h = new URL(r.request().url()).hostname; if (r.request().url().includes('google.com/images/cleardot.gif')) return r.abort(); if (/fonts\.(googleapis|gstatic)\.com$/.test(h)) return r.continue(); externos.add(h); return r.abort() })
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.setDefaultNavigationTimeout(40000)
@@ -29,6 +30,7 @@ export async function abrir(cuenta, ancho = 375, alto = 812, x = {}, ruta) {
   p.dialogos = 0; p.on('dialog', (d) => { p.dialogos++; d.dismiss().catch(() => {}) })
   p.on('pageerror', (e) => errores.push(`${cuenta || 'público'}: ${e.message}`))
   p.ctx = ctx; p.cerrar = () => ctx.close()
+  await antes?.(p)
   await p.goto(URL_APP + (ruta ?? (cuenta ? `/admin?cuenta=${cuenta}` : '/')))
   await p.locator(ruta ? 'body' : !cuenta ? '.pie' : /^admin/.test(cuenta) ? '.administrador main, .admin-seccion' : '.dlg-cuerpo').first().waitFor()
   await p.evaluate(() => document.fonts.ready)

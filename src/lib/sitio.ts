@@ -70,6 +70,32 @@ export function useConfigSitio(): CargaConfig {
   return carga
 }
 
+/**
+ * La configuración para el sitio público. `config` es null mientras no se sepa qué ocultó el administrador (cargando, sin
+ * conexión o con error): nadie debe suponer que todo se ve. Solo vale "nada oculto" si el servidor confirma que no hay
+ * configuración guardada. Si ya se conocía y la escucha falla, se conserva la última.
+ */
+export function useConfigPublica(intento = 0): { config: ConfigSitio | null; error: boolean } {
+  const [estado, setEstado] = useState<{ config: ConfigSitio | null; error: boolean }>(() => ({ config: firebaseConfigurado ? null : VACIA, error: false }))
+  useEffect(() => {
+    if (!db) return
+    setEstado((antes) => (antes.error ? { ...antes, error: false } : antes))
+    return onSnapshot(
+      doc(db, 'configuracion', 'sitio'),
+      { includeMetadataChanges: true },
+      (d) => {
+        if (d.metadata.fromCache) return
+        const guardados = d.data()?.ocultos
+        const ocultos = Array.isArray(guardados) ? guardados : []
+        // Al reconectar llega lo mismo otra vez: no hace falta redibujar.
+        setEstado((antes) => (!antes.error && antes.config?.ocultos.join() === ocultos.join() ? antes : { config: { ocultos }, error: false }))
+      },
+      () => setEstado((antes) => ({ ...antes, error: true })),
+    )
+  }, [intento])
+  return estado
+}
+
 const algoSeVe = (config: ConfigSitio) => PARTES.some((p) => p.id !== 'acceso' && seVe(config, p.id))
 
 /**

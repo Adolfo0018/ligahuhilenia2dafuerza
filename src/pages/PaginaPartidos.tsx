@@ -1,138 +1,99 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Hoja } from '../admin/delegado/Hoja'
+import { Pestanas } from '../components/Pestanas'
 import { AnunciosRegulares, PatrocinadorOficial } from '../components/Publicidad'
-import { Segmentado } from '../components/Segmentado'
-import { TarjetaPartido } from '../components/TarjetaPartido'
+import { ListaPartidos } from '../components/TarjetaPartido'
+import { Titulo } from '../components/Titulo'
 import { useTorneo } from '../lib/contexto'
-import { useEnVivoTorneo } from '../lib/envivo'
-import { RONDAS } from '../lib/liguilla'
-import { jornadaActual, porFecha, totalJornadas } from '../lib/partidos'
-import { espacioJornada, publicidadDe } from '../lib/publicidad'
+import { fechaSinHora } from '../lib/formato'
+import { esLiguilla, nombreEspacio, publicidadDe, type Espacio } from '../lib/publicidad'
+import { useIr } from '../lib/ruta'
+import { espaciosDe, horaLiga, partidosEn } from '../lib/situacion'
+import { useVivos } from '../lib/vivos'
 
-type Vista = 'regular' | 'liguilla'
+const CORTOS: Record<string, string> = { cuartos: 'Cuartos', semifinal: 'Semifinal', final: 'Final' }
+const corto = (e: Espacio) => CORTOS[e] ?? e.toUpperCase()
 
-interface Props {
-  /** Jornada que eligió el visitante o que venía en el enlace; null = la que toque (la actual o la del partido en vivo). */
-  jornada: number | null
-  onJornada: (jornada: number | null) => void
-}
-
-export function PaginaPartidos({ jornada, onJornada }: Props) {
+/** `elegido` es la jornada o ronda del enlace; sin ella se abre la que toca. */
+export function PaginaPartidos({ elegido }: { elegido?: Espacio }) {
   const { torneo } = useTorneo()
-  const hayLiguilla = torneo.partidos.some((p) => p.fase === 'liguilla')
-  const [vista, setVista] = useState<Vista>(hayLiguilla && torneo.estado !== 'regular' && !jornada ? 'liguilla' : 'regular')
+  const { vigente, listo, ahora } = useVivos()
+  // La que toca se fija al abrir (cuando ya se sabe si hay partidos en vivo): que empiece otro partido no cambia lo que se está leyendo.
+  const [fijo, setFijo] = useState({ espacio: vigente, listo })
+  useEffect(() => {
+    if (listo && !fijo.listo) setFijo({ espacio: vigente, listo })
+  }, [listo, fijo.listo, vigente])
+
+  const espacios = espaciosDe(torneo)
+  const espacio = elegido ?? fijo.espacio ?? espacios[0]
+  if (!espacio) return <p className="vacio">Todavía no hay partidos programados en este torneo.</p>
+
+  const partidos = partidosEn(torneo, espacio)
+  const juegan = new Set(partidos.flatMap((p) => [p.localId, p.visitanteId]))
+  const descansan = esLiguilla(espacio) || !partidos.length ? [] : torneo.equipos.filter((e) => !juegan.has(e.id))
+  // Viene en el mismo documento del torneo: no hace ninguna lectura más.
+  const { oficial, regulares } = publicidadDe(torneo, espacio, horaLiga(ahora).slice(0, 10))
+  const i = espacios.indexOf(espacio)
+  const cercanos = espacios.slice(Math.max(0, Math.min(i - 1, espacios.length - 3))).slice(0, 3)
+  const fecha = (e: Espacio) => {
+    const f = partidosEn(torneo, e).find((p) => p.fecha)?.fecha
+    return f && fechaSinHora(f.slice(0, 10)).replace(/^\S+\s/, '').replace(' de ', ' ')
+  }
+
   return (
-    <>
-      {hayLiguilla && (
-        <Segmentado
-          etiqueta="Fase"
-          opciones={[
-            { id: 'regular', nombre: 'Fase regular' },
-            { id: 'liguilla', nombre: 'Liguilla' },
-          ]}
-          valor={vista}
-          onCambiar={(v) => {
-            setVista(v)
-            onJornada(null)
-          }}
-        />
+    <div className="columna">
+      <Titulo>Partidos</Titulo>
+      {espacios.length > 1 && (
+        <div className="jornadas">
+          <Pestanas
+            etiqueta="Jornadas y rondas"
+            opciones={cercanos.map((e) => ({ id: e, nombre: corto(e), detalle: fecha(e), a: { ver: 'partidos', espacio: e }, actual: e === espacio }))}
+          />
+          {espacios.length > 3 && <ElegirJornada espacios={espacios} actual={espacio} />}
+        </div>
       )}
-      {vista === 'regular' ? <FaseRegular elegida={jornada} onElegir={onJornada} /> : <Liguilla />}
-    </>
+      <Titulo>{nombreEspacio(espacio)}</Titulo>
+      {oficial && <PatrocinadorOficial anuncio={oficial} />}
+      {partidos.length ? <ListaPartidos partidos={partidos} /> : <p className="vacio">Todavía no hay partidos programados en esta jornada.</p>}
+      {descansan.length > 0 && <p className="leyenda">Descansa: {descansan.map((e) => e.nombre).join(', ')}</p>}
+      <AnunciosRegulares anuncios={regulares} />
+    </div>
   )
 }
 
-function FaseRegular({ elegida, onElegir }: { elegida: number | null; onElegir: (jornada: number) => void }) {
-  const { torneo } = useTorneo()
-  const regulares = torneo.partidos.filter((p) => p.fase === 'regular')
-  const total = totalJornadas(torneo)
-  const [inicial, setInicial] = useState(() => jornadaActual(torneo))
-  const jornada = elegida ?? inicial
-  const lista = useRef<HTMLDivElement>(null)
-  // Si hay un partido en vivo, se abre su jornada (una sola vez, al llegar el marcador), salvo que ya se haya elegido otra.
-  const vivos = useEnVivoTorneo()
-  const saltoAlVivo = useRef(false)
-  const jornadaVivo = regulares.find((p) => vivos.some((v) => v.partidoId === p.id && v.estado !== 'final'))?.jornada
-  useEffect(() => {
-    if (jornadaVivo && !saltoAlVivo.current) {
-      saltoAlVivo.current = true
-      setInicial(jornadaVivo)
-    }
-  }, [jornadaVivo])
-
-  // Mantiene a la vista la jornada elegida cuando las jornadas no caben en la pantalla.
-  useEffect(() => {
-    lista.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
-  }, [jornada])
-
-  if (!regulares.length) return <p className="vacio">Todavía no hay partidos programados en este torneo.</p>
-
-  const partidos = regulares.filter((p) => p.jornada === jornada).sort(porFecha)
-  const juegan = new Set(partidos.flatMap((p) => [p.localId, p.visitanteId]))
-  const descansan = torneo.equipos.filter((e) => !juegan.has(e.id))
-  // Viene en el mismo documento del torneo: no hace ninguna lectura más.
-  const publicidad = publicidadDe(torneo, espacioJornada(jornada))
-
-  return (
-    <>
-      <div className="jornadas">
-        <button type="button" className="flecha" aria-label="Jornada anterior" disabled={jornada <= 1} onClick={() => onElegir(jornada - 1)}>
-          ‹
-        </button>
-        <div className="jornadas-lista" ref={lista} role="group" aria-label="Jornadas">
-          {Array.from({ length: total }, (_, i) => i + 1).map((n) => (
-            <button
-              key={n}
-              type="button"
-              className="jornada-chip"
-              aria-pressed={n === jornada}
-              aria-label={`Jornada ${n}`}
-              onClick={() => onElegir(n)}
-            >
-              J{n}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="flecha" aria-label="Jornada siguiente" disabled={jornada >= total} onClick={() => onElegir(jornada + 1)}>
-          ›
-        </button>
-      </div>
-      <h2 className="titulo-seccion">
-        Jornada {jornada} <small>de {total}</small>
-      </h2>
-      {publicidad.oficial && <PatrocinadorOficial anuncio={publicidad.oficial} />}
-      <div className="lista-partidos">
-        {partidos.map((p) => (
-          <TarjetaPartido key={p.id} partido={p} />
+function ElegirJornada({ espacios, actual }: { espacios: Espacio[]; actual: Espacio }) {
+  const [abierta, setAbierta] = useState(false)
+  const { torneo, ir } = useIr()
+  const grupo = (lista: Espacio[], titulo: string) =>
+    lista.length > 0 && (
+      <div role="group" aria-label={titulo} className="rejilla">
+        {lista.map((e) => (
+          <button
+            key={e}
+            type="button"
+            aria-pressed={e === actual}
+            aria-label={nombreEspacio(e)}
+            onClick={() => {
+              setAbierta(false)
+              ir({ torneo, ver: 'partidos', espacio: e })
+            }}
+          >
+            {corto(e)}
+          </button>
         ))}
       </div>
-      {descansan.length > 0 && <p className="nota-descanso">Descansa: {descansan.map((e) => e.nombre).join(', ')}</p>}
-      <AnunciosRegulares anuncios={publicidad.regulares} />
-    </>
-  )
-}
-
-function Liguilla() {
-  const { torneo } = useTorneo()
+    )
   return (
     <>
-      {RONDAS.map((r) => {
-        const partidos = torneo.partidos.filter((p) => p.ronda === r.id).sort(porFecha)
-        if (!partidos.length) return null
-        // Cada ronda es un espacio publicitario propio; viene en el mismo documento del torneo.
-        const publicidad = publicidadDe(torneo, r.id)
-        return (
-          <section key={r.id} className="bloque">
-            <h2 className="titulo-seccion">{r.nombre}</h2>
-            {publicidad.oficial && <PatrocinadorOficial anuncio={publicidad.oficial} />}
-            <div className="lista-partidos">
-              {partidos.map((p) => (
-                <TarjetaPartido key={p.id} partido={p} etiqueta={p.vuelta === 'ida' ? 'Ida' : 'Vuelta'} />
-              ))}
-            </div>
-            <AnunciosRegulares anuncios={publicidad.regulares} />
-          </section>
-        )
-      })}
+      <button type="button" className="boton-suave" aria-haspopup="dialog" onClick={() => setAbierta(true)}>
+        Todas
+      </button>
+      {abierta && (
+        <Hoja titulo="Elegir jornada" onCerrar={() => setAbierta(false)}>
+          {grupo(espacios.filter((e) => !esLiguilla(e)), 'Fase regular')}
+          {grupo(espacios.filter(esLiguilla), 'Liguilla')}
+        </Hoja>
+      )}
     </>
   )
 }
